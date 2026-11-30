@@ -204,6 +204,15 @@ def verifier(LECONS, matieres, dates):
     return len(cles), total, notions_vues, trous
 
 
+# La réponse courte par défaut d-un vrai/faux est écrite en français par V ;
+# une leçon en anglais la reçoit en anglais.
+_COURT_EN = {'Oui.': 'Yes.', 'Non.': 'No.'}
+
+
+def _langue(explication, langue):
+    return _COURT_EN.get(explication, explication) if langue == 'en' else explication
+
+
 def paquet(LECONS, matiere, classe, enfant, figure, langue='fr'):
     return {
         'matiere': matiere, 'classe': classe, 'enfant': enfant, 'lang': langue,
@@ -218,7 +227,7 @@ def paquet(LECONS, matiere, classe, enfant, figure, langue='fr'):
                         'illustration_prompt': figure + _decrire(fig),
                         'explanations': [{'register': r, 'body': b} for r, b in ex],
                         'items': [{'kind': ik, 'level': lv, 'payload': pl,
-                                   'answer': an, 'explain': exp}
+                                   'answer': an, 'explain': _langue(exp, langue)}
                                   for ik, lv, pl, an, exp in it],
                     }
                     for k, p, ni, fig, ex, it in notions
