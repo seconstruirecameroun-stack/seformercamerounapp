@@ -135,45 +135,81 @@ export function sommeilDe(jours: number): Sommeil {
  *   f fourré (s'ouvre avec la Main verte)
  *   p porte à mots (s'ouvre avec la Parole magique)
  *   h terrain à bâtir   P habitant   T temple   c coffre
+ *   L bibliothèque      A phare      B bateau   K cristaux de la grotte
  * Ce qu'on y ajoute :   H maison   F champ   o coffre ouvert
+ *
+ * L'ÎLE GRANDIT. Le cœur (dix cases sur dix) s'ouvre au rang Apprenti de
+ * chaque pouvoir. Autour, cinq terres dorment sous la mer ou dans le
+ * brouillard ; elles sortent quand un pouvoir devient Fort, ou Maître. Plus
+ * l'enfant sait, plus son île est grande.
  */
 export const CARTE = [
-  '~~~~~~~~~~',
-  '~tgtg~gcg~',
-  '~gtgg~ggm~',
-  '~tggt~gTg~',
-  '~gtgg~ggg~',
-  '~ttft~mpm~',
-  '~....~hgg~',
-  '~....rggh~',
-  '~..~.~gPg~',
-  '~~~~~~~~~~',
+  '~~~~~~~~~~~~~~',
+  '~tgtg~gcgggtg~',
+  '~gtgg~ggmgLgg~',
+  '~tggt~gTgggPg~',
+  '~gtgg~gggtggt~',
+  '~ttft~mpmtggg~',
+  '~....~hgggghg~',
+  '~....rgghgtgg~',
+  '~..~.~gPggggt~',
+  '~.h..mggmgggg~',
+  '~....mKgmghAg~',
+  '~..B.mgcmgggh~',
+  '~....mmmmtggg~',
+  '~~~~~~~~~~~~~~',
 ];
 
-export type Zone = 'plage' | 'village' | 'foret' | 'temple' | 'sommet';
+export type Zone =
+  | 'plage' | 'village' | 'foret' | 'temple' | 'sommet'
+  | 'port' | 'riziere' | 'bibliotheque' | 'grotte' | 'phare';
 
 /** La zone de chaque case, même forme que la carte. */
 const ZONES_BRUTES = [
-  '0000000000',
-  '0222204440',
-  '0222204440',
-  '0222203330',
-  '0222203330',
-  '0222201310',
-  '0000001110',
-  '0000011110',
-  '0000001110',
-  '0000000000',
+  '00000000000000',
+  '02222044477770',
+  '02222044477770',
+  '02222033377770',
+  '02222033377770',
+  '02222013166660',
+  '00000011166660',
+  '00000111166660',
+  '00000011166660',
+  '05555888899990',
+  '05555888899990',
+  '05555888899990',
+  '05555888899990',
+  '00000000000000',
 ];
-const ZONE_DU_CHIFFRE: Zone[] = ['plage', 'village', 'foret', 'temple', 'sommet'];
+const ZONE_DU_CHIFFRE: Zone[] = ['plage', 'village', 'foret', 'temple', 'sommet', 'port', 'riziere', 'bibliotheque', 'grotte', 'phare'];
 
-export const ZONES: Record<Zone, { nom: string; pouvoir: Pouvoir | null; indice: string }> = {
-  plage: { nom: 'La plage', pouvoir: null, indice: '' },
-  village: { nom: 'Le village', pouvoir: 'batisseur', indice: 'Il te faut le pouvoir Bâtisseur pour construire un pont. Valide une leçon de maths !' },
-  foret: { nom: 'La forêt', pouvoir: 'mainVerte', indice: 'Le fourré est trop épais. Valide une leçon de sciences pour avoir la Main verte !' },
-  temple: { nom: 'Le temple', pouvoir: 'parole', indice: 'La porte attend un mot magique. Valide une leçon de français ou d’anglais !' },
-  sommet: { nom: 'Le sommet', pouvoir: 'explorateur', indice: 'Le brouillard cache le sommet. Valide une leçon d’histoire ou de géo pour le lever !' },
+export type FicheZone = {
+  nom: string;
+  pouvoir: Pouvoir | null;
+  /** Le rang du pouvoir qu'il faut : 1 Apprenti, 2 Fort, 3 Maître. */
+  rang: number;
+  /** Comment elle se cache tant qu'elle est fermée : sous la mer, ou dans le brouillard. */
+  cachee: 'non' | 'mer' | 'brouillard';
+  indice: string;
 };
+
+export const ZONES: Record<Zone, FicheZone> = {
+  plage: { nom: 'La plage', pouvoir: null, rang: 0, cachee: 'non', indice: '' },
+  village: { nom: 'Le village', pouvoir: 'batisseur', rang: 1, cachee: 'non', indice: 'Il te faut le pouvoir Bâtisseur pour construire un pont. Valide une leçon de maths !' },
+  foret: { nom: 'La forêt', pouvoir: 'mainVerte', rang: 1, cachee: 'non', indice: 'Le fourré est trop épais. Valide une leçon de sciences pour avoir la Main verte !' },
+  temple: { nom: 'Le temple', pouvoir: 'parole', rang: 1, cachee: 'non', indice: 'La porte attend un mot magique. Valide une leçon de français ou d’anglais !' },
+  sommet: { nom: 'Le sommet', pouvoir: 'explorateur', rang: 1, cachee: 'brouillard', indice: 'Le brouillard cache le sommet. Valide une leçon d’histoire ou de géo pour le lever !' },
+  port: { nom: 'Le port', pouvoir: 'batisseur', rang: 2, cachee: 'mer', indice: 'Le port dort sous la mer. Deviens Bâtisseur Fort avec tes leçons de maths !' },
+  riziere: { nom: 'Les rizières', pouvoir: 'mainVerte', rang: 2, cachee: 'mer', indice: 'Des rizières attendent sous l’eau. Deviens Main verte Forte avec tes leçons de sciences !' },
+  bibliotheque: { nom: 'La bibliothèque', pouvoir: 'parole', rang: 2, cachee: 'mer', indice: 'Une bibliothèque dort sous la mer. Deviens Parole magique Forte en français ou en anglais !' },
+  grotte: { nom: 'La grotte aux cristaux', pouvoir: 'explorateur', rang: 2, cachee: 'brouillard', indice: 'Une grotte se cache dans le brouillard. Deviens Explorateur Fort en histoire ou en géo !' },
+  phare: { nom: 'Le phare', pouvoir: 'batisseur', rang: 3, cachee: 'mer', indice: 'Le phare attend un Maître Bâtisseur. Continue tes leçons de maths !' },
+};
+
+/** L'ordre où l'île s'ouvre : les Apprentis d'abord, puis les Forts, puis le Maître. */
+export const ORDRE_DES_ZONES: Exclude<Zone, 'plage'>[] = [
+  'village', 'foret', 'temple', 'sommet', 'port', 'riziere', 'bibliotheque', 'grotte', 'phare',
+];
 
 export type Position = { x: number; y: number };
 export const DEPART: Position = { x: 2, y: 7 };
@@ -184,8 +220,14 @@ export function zoneDe(p: Position): Zone {
 }
 
 export function zoneOuverte(z: Zone, r: Rangs): boolean {
-  const p = ZONES[z].pouvoir;
-  return p === null || r[p] >= 1;
+  const { pouvoir, rang } = ZONES[z];
+  return pouvoir === null || r[pouvoir] >= rang;
+}
+
+/** La case dort sous la mer : on la dessine comme un haut-fond. */
+export function sousLaMer(r: Rangs, p: Position): boolean {
+  const z = zoneDe(p);
+  return ZONES[z].cachee === 'mer' && !zoneOuverte(z, r);
 }
 
 export type Cases = string[][];
@@ -202,9 +244,10 @@ export function marchable(cases: Cases, r: Rangs, p: Position): boolean {
   return zoneOuverte(zoneDe(p), r);
 }
 
-/** Le brouillard ne couvre que le sommet, tant que l'Explorateur dort. */
+/** Le brouillard couvre le sommet et la grotte, tant que l'Explorateur n'a pas le rang. */
 export function sousLeBrouillard(r: Rangs, p: Position): boolean {
-  return zoneDe(p) === 'sommet' && !zoneOuverte('sommet', r);
+  const z = zoneDe(p);
+  return ZONES[z].cachee === 'brouillard' && !zoneOuverte(z, r);
 }
 
 const VOISINS = [
@@ -284,6 +327,14 @@ export function actionSur(cases: Cases, r: Rangs, p: Position): Action {
       return { type: 'rien', message: 'Le coffre est vide : tu l’as déjà ouvert.' };
     case 'T':
       return { type: 'rien', message: 'Le temple des mots. Il garde tout ce que tu as appris.' };
+    case 'L':
+      return { type: 'rien', message: 'La bibliothèque : chaque leçon validée y range un livre.' };
+    case 'A':
+      return { type: 'rien', message: 'Le phare du Maître Bâtisseur. On le voit de toutes les îles !' };
+    case 'B':
+      return { type: 'rien', message: 'Ton bateau. Un jour, il t’emmènera vers d’autres îles.' };
+    case 'K':
+      return { type: 'rien', message: 'Les cristaux de la grotte brillent pour toi.' };
     case '~':
       return { type: 'rien', message: 'C’est la mer.' };
     case 't':
@@ -305,9 +356,8 @@ export function jouerAction(cases: Cases, cristaux: number, p: Position, a: Acti
 }
 
 /** La prochaine zone fermée, pour dire à l'enfant ce qu'il peut aller chercher. */
-export function prochaineZone(r: Rangs): Zone | null {
-  const ordre: Zone[] = ['village', 'foret', 'temple', 'sommet'];
-  return ordre.find((z) => !zoneOuverte(z, r)) ?? null;
+export function prochaineZone(r: Rangs): Exclude<Zone, 'plage'> | null {
+  return ORDRE_DES_ZONES.find((z) => !zoneOuverte(z, r)) ?? null;
 }
 
 export const PAROLES_D_HABITANTS = [
@@ -325,12 +375,23 @@ export const ENTREES: Record<Exclude<Zone, 'plage'>, Position> = {
   foret: { x: 3, y: 5 },
   temple: { x: 7, y: 5 },
   sommet: { x: 7, y: 2 },
+  port: { x: 1, y: 9 },
+  riziere: { x: 9, y: 6 },
+  bibliotheque: { x: 9, y: 3 },
+  grotte: { x: 7, y: 9 },
+  phare: { x: 9, y: 9 },
 };
 
-/** Le pouvoir qui manque pour une case, ou null si elle est ouverte. */
-export function pouvoirQuiManque(r: Rangs, p: Position): Pouvoir | null {
+/** Le pouvoir et le rang qui manquent pour une case, ou null si elle est ouverte. */
+export function pouvoirQuiManque(r: Rangs, p: Position): { pouvoir: Pouvoir; rang: number; zone: Zone } | null {
   const z = zoneDe(p);
-  return zoneOuverte(z, r) ? null : ZONES[z].pouvoir;
+  const { pouvoir, rang } = ZONES[z];
+  return zoneOuverte(z, r) || !pouvoir ? null : { pouvoir, rang, zone: z };
+}
+
+/** Les leçons à valider encore pour atteindre un rang. */
+export function leconsPourLeRang(leconsValidees: number, rang: number): number {
+  return Math.max(0, (SEUILS_DE_RANG[rang - 1] ?? 0) - leconsValidees);
 }
 
 /**
@@ -340,7 +401,7 @@ export function pouvoirQuiManque(r: Rangs, p: Position): Pouvoir | null {
  */
 export function prochaineCible(cases: Cases, r: Rangs, cristaux: number): Position | null {
   const z = prochaineZone(r);
-  if (z && z !== 'plage') return ENTREES[z];
+  if (z) return ENTREES[z];
   const trouver = (lettre: string): Position | null => {
     for (let y = 0; y < TAILLE; y++) for (let x = 0; x < TAILLE; x++) if (cases[y][x] === lettre) return { x, y };
     return null;
@@ -443,7 +504,13 @@ export type IleGardee = {
 
 export function ileGardeeValide(brut: unknown): IleGardee | null {
   const g = brut as Partial<IleGardee> | null;
-  if (!g || !Array.isArray(g.cases) || g.cases.length !== TAILLE) return null;
+  if (!g || !Array.isArray(g.cases)) return null;
+  // Une île gardée avant que l'île grandisse : son cœur de dix cases se
+  // recopie dans la grande carte, pour garder ce qu'il y avait bâti.
+  if (g.cases.length === 10 && g.cases.every((l) => typeof l === 'string' && l.length === 10)) {
+    g.cases = CARTE.map((l, y) => (y < 9 ? g.cases![y].slice(0, 9) + l.slice(9) : l));
+  }
+  if (g.cases.length !== TAILLE) return null;
   if (!g.cases.every((l, y) => typeof l === 'string' && l.length === TAILLE && [...l].every((c, x) => c === CARTE[y][x] || (CARTE[y][x] === 'h' && c === 'H') || (CARTE[y][x] === 'g' && c === 'F') || (CARTE[y][x] === 'c' && c === 'o'))))
     return null;
   return {

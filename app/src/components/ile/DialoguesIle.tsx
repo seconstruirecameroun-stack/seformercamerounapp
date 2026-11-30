@@ -1,4 +1,4 @@
-import { NOMS_DE_RANG, POUVOIRS, manquePourRangSuivant, type Pouvoir, type Rangs } from '../../lib/ile';
+import { NOMS_DE_RANG, POUVOIRS, leconsPourLeRang, manquePourRangSuivant, type Pouvoir, type Rangs } from '../../lib/ile';
 import type { Apparence } from '../avatar/apparence';
 import PersonnageIle, { type Equipement } from './PersonnageIle';
 
@@ -85,28 +85,32 @@ export function Guide({ etape, onSuivant, onPasser }: { etape: number; onSuivant
 export function DialoguePouvoir({
   pouvoir,
   validees,
+  rang = 1,
   disponible = true,
   onAller,
   onFermer,
 }: {
   pouvoir: Pouvoir;
   validees: number;
+  /** Le rang qu'il faut : 1 Apprenti, 2 Fort, 3 Maître. */
+  rang?: number;
   /** Faux quand aucune leçon de cette matière n'attend : le bouton mènerait nulle part. */
   disponible?: boolean;
   onAller: () => void;
   onFermer: () => void;
 }) {
   const p = POUVOIRS.find((x) => x.cle === pouvoir)!;
-  const manque = manquePourRangSuivant(validees) ?? 0;
+  const manque = leconsPourLeRang(validees, rang);
   const matiere = p.matieres.split(',')[0];
+  const nom = rang > 1 ? `${p.nom} ${NOMS_DE_RANG[rang]}` : p.nom;
   return (
     <Carte>
       <div className="flex items-start gap-3">
         <PortraitGuide />
         <div>
-          <p className="text-kid-xs font-black" style={{ color: p.couleur }}>☆ {p.nom}</p>
+          <p className="text-kid-xs font-black" style={{ color: p.couleur }}>{'☆'.repeat(Math.max(1, rang))} {nom}</p>
           <p className="text-kid-sm font-bold leading-snug">
-            Il te faut le pouvoir {p.nom} !{' '}
+            Il te faut le pouvoir {nom} !{' '}
             {disponible
               ? `Valide ${manque > 1 ? manque + ' leçons' : 'une leçon'} de ${p.matieres.toLowerCase().replace(',', ' ou')} pour l’avoir.`
               : `Tu n’as pas encore de leçon de ${matiere.toLowerCase()} à valider : demande à tes parents d’en ajouter une.`}
@@ -127,13 +131,27 @@ export function DialoguePouvoir({
   );
 }
 
-export function Fete({ pouvoir, zone, onVoir }: { pouvoir: Pouvoir; zone: string; onVoir: () => void }) {
+export function Fete({
+  pouvoir,
+  rang = 1,
+  zone,
+  sortDeLaMer = false,
+  onVoir,
+}: {
+  pouvoir: Pouvoir;
+  rang?: number;
+  zone: string;
+  sortDeLaMer?: boolean;
+  onVoir: () => void;
+}) {
   const p = POUVOIRS.find((x) => x.cle === pouvoir)!;
   return (
     <Carte>
-      <p className="text-center text-kid-xs font-black" style={{ color: p.couleur }}>★ Nouveau pouvoir ★</p>
-      <p className="text-center text-kid font-black">{p.nom} !</p>
-      <p className="text-center text-kid-sm font-bold text-ink-2">Ta leçon l’a gagné : {zone.toLowerCase()} s’ouvre.</p>
+      <p className="text-center text-kid-xs font-black" style={{ color: p.couleur }}>{rang > 1 ? '★ Ton pouvoir grandit ★' : '★ Nouveau pouvoir ★'}</p>
+      <p className="text-center text-kid font-black">{rang > 1 ? `${p.nom} ${NOMS_DE_RANG[rang]}` : p.nom} !</p>
+      <p className="text-center text-kid-sm font-bold text-ink-2">
+        {sortDeLaMer ? `Ton île grandit : ${zone.toLowerCase()} sort de la mer !` : `Ta leçon l’a gagné : ${zone.toLowerCase()} s’ouvre.`}
+      </p>
       <div className="mt-3 flex">
         <Bouton principal onClick={onVoir}>Allons voir !</Bouton>
       </div>

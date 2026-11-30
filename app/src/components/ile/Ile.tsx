@@ -3,6 +3,7 @@ import { jouerSon } from '../../lib/sons';
 import {
   DEPART,
   ENTREES,
+  ORDRE_DES_ZONES,
   NOMS_DE_RANG,
   PAROLES_D_HABITANTS,
   POUVOIRS,
@@ -15,6 +16,7 @@ import {
   prochaineCible,
   prochaineZone,
   rangsDe,
+  sousLaMer,
   sousLeBrouillard,
   zoneDe,
   zoneOuverte,
@@ -89,7 +91,9 @@ export type Props = {
   onPagePersonnage?: () => void;
 };
 
-type Dialogue = { type: 'pouvoir'; pouvoir: Pouvoir; ou: Position } | { type: 'fete'; pouvoir: Pouvoir; zone: Exclude<Zone, 'plage'> };
+type Dialogue =
+  | { type: 'pouvoir'; pouvoir: Pouvoir; rang: number; ou: Position }
+  | { type: 'fete'; pouvoir: Pouvoir; rang: number; zone: Exclude<Zone, 'plage'> };
 
 export default function Ile(props: Props) {
   const { cases, validees, cristaux, apparence, equipement, energie, sommeil, peutJouer, guideVu, onChange } = props;
@@ -101,6 +105,8 @@ export default function Ile(props: Props) {
   const [ensemble, setEnsemble] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [fiche, setFiche] = useState(false);
+  // La terre qui vient de sortir de la mer : elle monte, une fois.
+  const [emergee, setEmergee] = useState<{ zone: Zone; n: number } | null>(null);
   const [etape, setEtape] = useState<number | null>(guideVu ? null : 0);
   const viseRef = useRef<Position | null>(null);
   const parole = useRef(0);
@@ -136,15 +142,15 @@ export default function Ile(props: Props) {
   // Un pouvoir qui arrive ouvre une zone : on le fête, et on la montre.
   const avant = useRef(props.rangsVus ?? rangs);
   useEffect(() => {
-    const ouverte = (['village', 'foret', 'temple', 'sommet'] as const).find(
-      (z) => zoneOuverte(z, rangs) && !zoneOuverte(z, avant.current),
-    );
+    const ouverte = ORDRE_DES_ZONES.find((z) => zoneOuverte(z, rangs) && !zoneOuverte(z, avant.current));
     avant.current = rangs;
     props.onRangsVus?.(rangs);
     if (ouverte) {
-      setDialogue({ type: 'fete', pouvoir: ZONES[ouverte].pouvoir!, zone: ouverte });
+      const f = ZONES[ouverte];
+      setDialogue({ type: 'fete', pouvoir: f.pouvoir!, rang: f.rang, zone: ouverte });
       setEffet({ p: ENTREES[ouverte], n: Date.now() });
-      setMessage(`${ZONES[ouverte].nom} s’ouvre ! Va voir.`);
+      if (f.cachee === 'mer') setEmergee({ zone: ouverte, n: Date.now() });
+      setMessage(f.cachee === 'mer' ? `${f.nom} sort de la mer ! Va voir.` : `${f.nom} s’ouvre ! Va voir.`);
       jouerSon('fete');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,7 +173,7 @@ export default function Ile(props: Props) {
     setEffet({ p, n: Date.now() });
     if (a.type === 'batir') setMessage('Tu as bâti une maison ! Un habitant va s’y installer.');
     if (a.type === 'planter') setMessage('Un champ de maïs pousse. Ta Main verte travaille !');
-    if (a.type === 'ouvrir') setMessage('Le coffre du sommet : +10 cristaux !');
+    if (a.type === 'ouvrir') setMessage('Un coffre au trésor : +10 cristaux !');
     jouerSon(a.type === 'ouvrir' ? 'coffre' : 'piece');
   }
 
@@ -177,7 +183,7 @@ export default function Ile(props: Props) {
     if (manque) {
       jouerSon('faux');
       if (etape !== null) return;
-      return setDialogue({ type: 'pouvoir', pouvoir: manque, ou: p });
+      return setDialogue({ type: 'pouvoir', pouvoir: manque.pouvoir, rang: manque.rang, ou: p });
     }
     const a = actionSur(cases, rangs, p);
     if (a.type === 'rien' && cases[p.y][p.x] !== 'P') return setMessage(a.message);
@@ -196,11 +202,20 @@ export default function Ile(props: Props) {
       if (y >= 0 && y < TAILLE) ordre.push({ x, y });
     }
 
+  // Une terre qui vient d'émerger monte de la mer, case après case.
+  const monte = (p: Position) =>
+    emergee && zoneDe(p) === emergee.zone ? { animation: `ile-emerge 900ms var(--ease-out-quint) ${(p.x + p.y) * 35}ms both` } : undefined;
+
   const objet = (p: Position) => {
     const c = cases[p.y][p.x];
     const { x, y } = ecran(p);
+    if (sousLaMer(rangs, p)) return null;
     return (
-      <g key={'o' + p.x + '-' + p.y}>
+      <g key={'o' + p.x + '-' + p.y + (emergee && zoneDe(p) === emergee.zone ? '-' + emergee.n : '')} style={monte(p)}>
+        {c === 'L' ? <Bibliotheque x={x} y={y} /> : null}
+        {c === 'A' ? <Phare x={x} y={y} /> : null}
+        {c === 'B' ? <Bateau x={x} y={y} /> : null}
+        {c === 'K' ? <Cristaux x={x} y={y} /> : null}
         {c === 't' ? <Arbre x={x} y={y} /> : null}
         {c === 'm' ? <Rocher x={x} y={y} /> : null}
         {c === 'H' ? <Maison x={x} y={y} rang={rangs.batisseur} /> : null}
@@ -237,21 +252,43 @@ export default function Ile(props: Props) {
 
   const filtre = sommeil === 'eveillee' ? undefined : sommeil === 'somnolente' ? 'saturate(0.55)' : 'saturate(0.2) brightness(0.85)';
   const a = ecran(pos);
-  const cam = camera(focus ? ecran(focus) : a, ensemble && !focus);
+  // Ce qu'on montre se place en haut du cadre : la bulle occupe le bas.
+  const cam = camera(focus ? { x: ecran(focus).x, y: ecran(focus).y + 70 } : a, ensemble && !focus);
   const fl = fleche ? ecran(fleche) : null;
 
   return (
     <div className="relative overflow-hidden rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(180deg,#bfe6f7,#e9f6fb)]">
       <svg viewBox={`0 0 ${CADRE.l} ${CADRE.h}`} className="block w-full touch-manipulation" style={{ filter: filtre }} role="img" aria-label="L’île de ton personnage">
-        <style>{'@keyframes ile-fleche{50%{transform:translateY(-7px)}}'}</style>
+        <style>{'@keyframes ile-fleche{50%{transform:translateY(-7px)}}@keyframes ile-emerge{from{transform:translateY(22px);opacity:0}}@keyframes ile-vague{50%{opacity:.35}}'}</style>
         <g style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`, transformOrigin: '0 0', transition: focus ? 'transform 500ms var(--ease-out-quint)' : 'transform 200ms linear' }}>
           {/* Le sol, de l'arrière vers l'avant. */}
           {ordre.map((p) => {
             const c = cases[p.y][p.x];
             const { x, y } = ecran(p);
             const ferme = !zoneOuverte(zoneDe(p), rangs);
+            // Sous la mer : un haut-fond qui scintille, là où la terre attend.
+            if (sousLaMer(rangs, p))
+              return (
+                <g key={'s' + p.x + '-' + p.y} onClick={() => toucher(p)} className={peutJouer ? 'cursor-pointer' : ''}>
+                  <polygon points={losange(x, y)} fill="#8fd0ec" />
+                  <polygon
+                    points={losange(x, y)}
+                    fill="#bfe8f6"
+                    stroke="#ffffff"
+                    strokeWidth={1.2}
+                    strokeDasharray="4 4"
+                    transform={`translate(${x} ${y}) scale(0.72) translate(${-x} ${-y})`}
+                    style={{ animation: `ile-vague 2.4s ease-in-out ${((p.x * 7 + p.y * 3) % 10) * 0.2}s infinite` }}
+                  />
+                </g>
+              );
             return (
-              <g key={'s' + p.x + '-' + p.y} onClick={() => toucher(p)} className={peutJouer ? 'cursor-pointer' : ''}>
+              <g
+                key={'s' + p.x + '-' + p.y + (emergee && zoneDe(p) === emergee.zone ? '-' + emergee.n : '')}
+                onClick={() => toucher(p)}
+                className={peutJouer ? 'cursor-pointer' : ''}
+                style={monte(p)}
+              >
                 {c !== '~' && c !== 'r' ? (
                   <polygon points={`${x - W / 2},${y} ${x},${y + H / 2} ${x + W / 2},${y} ${x + W / 2},${y + E} ${x},${y + H / 2 + E} ${x - W / 2},${y + E}`} fill="#c9a46b" />
                 ) : null}
@@ -329,6 +366,7 @@ export default function Ile(props: Props) {
         <DialoguePouvoir
           pouvoir={dialogue.pouvoir}
           validees={validees[dialogue.pouvoir]}
+          rang={dialogue.rang}
           disponible={props.peutAllerAuCours ? props.peutAllerAuCours(dialogue.pouvoir) : true}
           onFermer={() => setDialogue(null)}
           onAller={() => {
@@ -337,7 +375,7 @@ export default function Ile(props: Props) {
           }}
         />
       ) : null}
-      {dialogue?.type === 'fete' ? <Fete pouvoir={dialogue.pouvoir} zone={ZONES[dialogue.zone].nom} onVoir={() => setDialogue(null)} /> : null}
+      {dialogue?.type === 'fete' ? <Fete pouvoir={dialogue.pouvoir} rang={dialogue.rang} zone={ZONES[dialogue.zone].nom} sortDeLaMer={ZONES[dialogue.zone].cachee === 'mer'} onVoir={() => setDialogue(null)} /> : null}
       {fiche ? (
         <FichePersonnage
           apparence={apparence}
@@ -545,6 +583,66 @@ function Etincelles({ x, y }: XY) {
           <animate attributeName="cy" from={y - 16} to={y - 16 + Math.sin((ang * Math.PI) / 180) * 18} dur="0.6s" fill="freeze" />
           <animate attributeName="opacity" from="1" to="0" dur="0.6s" fill="freeze" />
         </circle>
+      ))}
+    </g>
+  );
+}
+
+function Bibliotheque({ x, y }: XY) {
+  return (
+    <g>
+      <polygon points={`${x - 20},${y - 3} ${x},${y + 7} ${x},${y - 19} ${x - 20},${y - 29}`} fill="#e9d5ff" />
+      <polygon points={`${x},${y + 7} ${x + 20},${y - 3} ${x + 20},${y - 29} ${x},${y - 19}`} fill="#d8b4fe" />
+      <polygon points={`${x - 22},${y - 28} ${x},${y - 40} ${x + 22},${y - 28} ${x},${y - 17}`} fill="#7c3aed" />
+      {[-15, -9].map((d) => (
+        <rect key={d} x={x + d} y={y - 21 - d * 0.5} width={4} height={9} fill={d === -15 ? '#f59e0b' : '#16a34a'} />
+      ))}
+      <polygon points={`${x + 5},${y + 2} ${x + 11},${y - 1} ${x + 11},${y - 12} ${x + 5},${y - 9}`} fill="#5b21b6" />
+    </g>
+  );
+}
+
+function Phare({ x, y }: XY) {
+  return (
+    <g>
+      <ellipse cx={x} cy={y + 2} rx={13} ry={5} fill="#00000018" />
+      <polygon points={`${x - 9},${y} ${x + 9},${y} ${x + 6},${y - 46} ${x - 6},${y - 46}`} fill="#f8fafc" stroke="#00000020" />
+      <polygon points={`${x - 8.4},${y - 10} ${x + 8.4},${y - 10} ${x + 7.8},${y - 20} ${x - 7.8},${y - 20}`} fill="#d7443a" />
+      <polygon points={`${x - 7.2},${y - 30} ${x + 7.2},${y - 30} ${x + 6.6},${y - 40} ${x - 6.6},${y - 40}`} fill="#d7443a" />
+      <rect x={x - 6} y={y - 54} width={12} height={8} rx={2} fill="#fde68a" />
+      <polygon points={`${x - 8},${y - 54} ${x},${y - 62} ${x + 8},${y - 54}`} fill="#d7443a" />
+      <circle cx={x} cy={y - 50} r={14} fill="#fde68a" opacity={0.35}>
+        <animate attributeName="opacity" values="0.1;0.45;0.1" dur="2s" repeatCount="indefinite" />
+      </circle>
+    </g>
+  );
+}
+
+function Bateau({ x, y }: XY) {
+  return (
+    <g>
+      <path d={`M${x - 18},${y - 6} h36 l-7,9 h-22z`} fill="#9a5b2c" />
+      <line x1={x} y1={y - 6} x2={x} y2={y - 34} stroke="#5b3a1f" strokeWidth={2} />
+      <polygon points={`${x + 1},${y - 33} ${x + 15},${y - 10} ${x + 1},${y - 10}`} fill="#f8fafc" stroke="#00000020" />
+      <polygon points={`${x - 1},${y - 28} ${x - 12},${y - 10} ${x - 1},${y - 10}`} fill="#f5b335" />
+    </g>
+  );
+}
+
+function Cristaux({ x, y }: XY) {
+  return (
+    <g>
+      {[
+        [-9, 0, '#38bdf8'],
+        [0, -4, '#a78bfa'],
+        [9, 1, '#22d3ee'],
+      ].map(([dx, dy, c]) => (
+        <polygon
+          key={String(dx)}
+          points={`${x + Number(dx)},${y + Number(dy) - 26} ${x + Number(dx) + 6},${y + Number(dy) - 8} ${x + Number(dx)},${y + Number(dy)} ${x + Number(dx) - 6},${y + Number(dy) - 8}`}
+          fill={String(c)}
+          stroke="#ffffff88"
+        />
       ))}
     </g>
   );

@@ -21,6 +21,10 @@ import {
   valideesParPouvoir,
   DEPART,
   ENTREES,
+  ORDRE_DES_ZONES,
+  leconsPourLeRang,
+  sousLaMer,
+  sousLeBrouillard,
   pouvoirQuiManque,
   prochaineCible,
   TAILLE,
@@ -37,7 +41,7 @@ import {
   rangsDe,
   sommeilDe,
   zoneDe,
-  type Zone,
+  zoneOuverte,
 } from './ile';
 
 let ko = 0;
@@ -79,7 +83,8 @@ ok('endormie après quatre jours', sommeilDe(4) === 'endormie');
 
 // Les zones et la carte
 const rien = rangsDe({});
-const tout = rangsDe({ batisseur: 1, parole: 1, mainVerte: 1, explorateur: 1 });
+const tout = rangsDe({ batisseur: 6, parole: 6, mainVerte: 6, explorateur: 6 });
+const apprenti = rangsDe({ batisseur: 1, parole: 1, mainVerte: 1, explorateur: 1 });
 ok('la carte est carrée', CARTE.every((l) => l.length === TAILLE));
 ok('on part de la plage', zoneDe(DEPART) === 'plage');
 ok('sans pouvoir, le village est fermé', chemin(casesDeDepart(), rien, DEPART, { x: 7, y: 7 }) === null);
@@ -101,21 +106,33 @@ ok('le coffre donne dix cristaux', coffre.cristaux === 10 && coffre.cases[1][7] 
 // Chaque zone ouverte est atteignable à pied, même après avoir tout bâti.
 let toutBati = casesDeDepart();
 toutBati.forEach((l, y) => l.forEach((c, x) => { if (c === 'h') toutBati = jouerAction(toutBati, 99, { x, y }, { type: 'batir', prix: 0 }).cases; }));
-const atteintes = new Set<Zone>(['plage']);
+const atteintes = new Set<string>(['plage']);
 for (let y = 0; y < TAILLE; y++)
   for (let x = 0; x < TAILLE; x++) {
     const z = zoneDe({ x, y });
-    if (atteintes.has(z) || CARTE[y][x] !== 'g') continue;
+    if (atteintes.has(z) || (CARTE[y][x] !== 'g' && CARTE[y][x] !== '.')) continue;
     if (chemin(toutBati, tout, DEPART, { x, y })) atteintes.add(z);
   }
-for (const z of ['village', 'foret', 'temple', 'sommet'] as Zone[]) ok('on atteint ' + z, atteintes.has(z));
+for (const z of ORDRE_DES_ZONES) ok('on atteint ' + z, atteintes.has(z));
 ok('le coffre se rejoint', chemin(toutBati, tout, DEPART, { x: 7, y: 1 }) !== null);
 ok('l’habitant se rejoint', chemin(toutBati, tout, DEPART, { x: 7, y: 8 }) !== null);
 
 // Le guidage
 ok('la flèche montre d’abord la rivière', JSON.stringify(prochaineCible(casesDeDepart(), rien, 0)) === JSON.stringify(ENTREES.village));
-ok('la rivière demande le Bâtisseur', pouvoirQuiManque(rien, ENTREES.village) === 'batisseur');
-ok('le brouillard demande l’Explorateur', pouvoirQuiManque(rien, ENTREES.sommet) === 'explorateur');
+ok('la rivière demande le Bâtisseur', pouvoirQuiManque(rien, ENTREES.village)?.pouvoir === 'batisseur');
+ok('le brouillard demande l’Explorateur', pouvoirQuiManque(rien, ENTREES.sommet)?.pouvoir === 'explorateur');
+
+// L'île grandit
+ok('l’Apprenti ouvre le cœur, pas le port', zoneOuverte('village', apprenti) && !zoneOuverte('port', apprenti));
+ok('le port demande le Bâtisseur Fort', JSON.stringify(pouvoirQuiManque(apprenti, ENTREES.port)) === JSON.stringify({ pouvoir: 'batisseur', rang: 2, zone: 'port' }));
+ok('le port dort sous la mer', sousLaMer(apprenti, ENTREES.port) && !sousLaMer(tout, ENTREES.port));
+ok('la grotte se cache dans le brouillard', sousLeBrouillard(apprenti, ENTREES.grotte) && !sousLaMer(apprenti, ENTREES.grotte));
+ok('le phare demande le Maître', !zoneOuverte('phare', rangsDe({ batisseur: 5 })) && zoneOuverte('phare', rangsDe({ batisseur: 6 })));
+ok('après le cœur, la flèche montre le port', JSON.stringify(prochaineCible(casesDeDepart(), apprenti, 0)) === JSON.stringify(ENTREES.port));
+ok('deux leçons pour passer Fort', leconsPourLeRang(1, 2) === 2 && leconsPourLeRang(4, 2) === 0);
+const ancienne = ['~~~~~~~~~~', '~tgtg~gcg~', '~gtgg~ggm~', '~tggt~gTg~', '~gtgg~ggg~', '~ttft~mpm~', '~....~Hgg~', '~....rggh~', '~..~.~gPg~', '~~~~~~~~~~'];
+const migree = ileGardeeValide({ cases: ancienne });
+ok('une île de dix cases garde sa maison dans la grande', migree !== null && migree.cases.length === TAILLE && migree.cases[6][6] === 'H');
 ok('tout ouvert et riche : une maison', casesDeDepart()[prochaineCible(casesDeDepart(), tout, 9)!.y][prochaineCible(casesDeDepart(), tout, 9)!.x] === 'h');
 ok('tout ouvert et pauvre : le coffre', casesDeDepart()[prochaineCible(casesDeDepart(), tout, 0)!.y][prochaineCible(casesDeDepart(), tout, 0)!.x] === 'c');
 for (const [z, p] of Object.entries(ENTREES)) ok('l’entrée de ' + z + ' est dans sa zone', zoneDe(p) === z);
@@ -149,7 +166,7 @@ ok('le temps joué se retire', secondesRestantes(15, 420) === 180);
 ok('jamais de temps négatif', secondesRestantes(15, 900) === 0);
 ok('une île gardée intacte se relit', ileGardeeValide({ cases: CARTE, guideVu: true, jour: '2026-11-30', secondesJouees: 5 })?.guideVu === true);
 ok('une île trafiquée est refusée', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 7 ? l.replace('r', 'g') : l)) }) === null);
-ok('une île gardée avec une maison bâtie se relit', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 6 ? '~....~Hgg~' : l)) }) !== null);
+ok('une île gardée avec une maison bâtie se relit', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 6 ? '~....~Hgggghg~' : l)) }) !== null);
 
 if (ko > 0) throw new Error(ko + ' échec(s)');
 console.log('Île : tout est juste.');
