@@ -367,7 +367,7 @@ export default function FicheEnfant() {
                 to={`/parent/enfant/${childId}/composition`}
                 className="tuile rounded-full border-2 border-ink bg-ink px-4 py-2 text-base font-bold text-white-warm"
               >
-                Composition
+                Compositions
               </Link>
             ) : null}
             {childId ? (

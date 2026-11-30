@@ -17,6 +17,16 @@
 
 import {
   EPREUVE_DEPUIS,
+  bulletinDuMois,
+  cleDeMoisDe,
+  ecrireSurVingt,
+  leconsDuMois,
+  libelleDuMois,
+  matiereDe,
+  moisDe,
+  moisVoisin,
+  parMois,
+  surVingt,
   etatDeLaComposition,
   note,
   pointsOralDe,
@@ -162,6 +172,57 @@ export function verifierComposition(): number {
       pointsOralDe({ created_at: '2026-11-11T19:30:00+01:00' }) === 0);
   verifie('barème : une épreuve sur 30 tire 26 questions écrites', questionsEcritesPour(30) === 26);
   verifie('barème : une épreuve sur 20 en tire 16', questionsEcritesPour(20) === 16);
+
+  // ── Les compositions du mois ─────────────────────────────────────────────
+  const seize = Array.from({ length: 16 }, (_, i) => 'x' + i);
+  const epreuve = (id: string, matiere: string | null, mois: string | null, justes: number | null,
+    created = '2026-12-02T08:00:00Z'): CompositionRow => ({
+    id, parent_id: 'p', child_id: 'e', titre: matiere ? matiere + ' — composition' : 'Séquence 2',
+    lessons: ['L'], questions: seize, commencee_le: justes === null ? null : created,
+    finie_le: justes === null ? null : created, justes, created_at: created, mois, matiere,
+  });
+  verifie('mois : celui que le parent a choisi fait foi',
+    moisDe(epreuve('a', 'Français', '2026-12-01', null, '2026-11-30T20:00:00Z')) === '2026-12');
+  verifie('mois : une ancienne composition se range au mois de sa création',
+    moisDe(epreuve('b', null, null, 10, '2026-11-11T19:30:00Z')) === '2026-11');
+  verifie('mois : une date de cours donne son mois', cleDeMoisDe('2026-11-23') === '2026-11');
+  verifie('mois : décembre suit novembre, janvier suit décembre',
+    moisVoisin('2026-11', 1) === '2026-12' && moisVoisin('2026-12', 1) === '2027-01'
+      && moisVoisin('2027-01', -1) === '2026-12');
+  verifie('mois : il se lit en toutes lettres', libelleDuMois('2026-12') === 'décembre 2026');
+  verifie('matière : une ancienne composition se lit sous son titre',
+    matiereDe(epreuve('b', null, null, 10)) === 'Séquence 2');
+
+  const rangees = parMois([
+    epreuve('n1', null, null, 12, '2026-11-11T19:30:00Z'),
+    epreuve('d2', 'Sciences', '2026-12-01', null),
+    epreuve('d1', 'Français', '2026-12-01', 15),
+  ]);
+  verifie('rangement : le mois le plus récent d’abord',
+    rangees.length === 2 && rangees[0].mois === '2026-12' && rangees[1].mois === '2026-11');
+  verifie('rangement : dans le mois, par matière',
+    rangees[0].epreuves.map((c) => c.id).join(',') === 'd1,d2');
+
+  verifie('sur 20 : 15 sur 20 reste 15', surVingt(15, 20) === 15);
+  verifie('sur 20 : 21 sur 30 font 14', surVingt(21, 30) === 14);
+  verifie('sur 20 : 27 sur 40 font 13,5', surVingt(27, 40) === 13.5 && ecrireSurVingt(13.5) === '13,5');
+
+  const b = bulletinDuMois('2026-12', [
+    epreuve('f', 'Français', '2026-12-01', 15),
+    epreuve('m', 'Mathématiques', '2026-12-01', 10),
+    epreuve('s', 'Sciences', '2026-12-01', null),
+  ]);
+  verifie('bulletin : deux épreuves faites sur trois', b.faites === 2 && b.nombre === 3 && !b.complet);
+  verifie('bulletin : la moyenne ne compte que les épreuves finies', b.moyenne === 12.5);
+  verifie('bulletin : une épreuve à faire n’a pas de note',
+    b.lignes.find((l) => l.matiere === 'Sciences')?.sur20 === null);
+  const plein = bulletinDuMois('2026-12', [epreuve('f', 'Français', '2026-12-01', 20)]);
+  verifie('bulletin : tout fait, il est complet', plein.complet && plein.moyenne === 20);
+  verifie('bulletin : un mois sans épreuve n’a pas de moyenne',
+    bulletinDuMois('2026-12', []).moyenne === null && !bulletinDuMois('2026-12', []).complet);
+  verifie('leçons du mois : seules celles datées de ce mois',
+    leconsDuMois([{ taught_on: '2026-12-03' }, { taught_on: '2026-11-30' }, { taught_on: null }],
+      '2026-12').length === 1);
 
   console.log(echecs === 0 ? '\nTout passe.' : '\n' + echecs + ' échec(s).');
   return echecs;

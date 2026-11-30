@@ -1,7 +1,6 @@
 import CartePersonnage from '../../components/avatar/CartePersonnage';
 import Palmares from '../../components/epreuve/Palmares';
-import Medaille from '../../components/epreuve/Medaille';
-import { medailleDe } from '../../lib/recompenses';
+import CompositionsDuMois from '../../components/epreuve/CompositionsDuMois';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -20,13 +19,7 @@ import { AnneauObjectif, BandeRang, Flamme } from '../../components/jeu/Compteur
 import { Quetes, Trophees } from '../../components/jeu/Quetes';
 import Duel from '../../components/jeu/Duel';
 import { chargerDuel } from '../../lib/duel';
-import {
-  compositionsDeLEnfant,
-  etatDeLaComposition,
-  note,
-  totalDe,
-} from '../../lib/composition';
-import { mention } from '../../lib/epreuve';
+import { compositionsDeLEnfant } from '../../lib/composition';
 import { ErrorNote, Loading } from '../../components/ui';
 
 const JOURS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
@@ -467,52 +460,13 @@ export default function ChildHome() {
           </section>
         )}
 
-        {/* La composition annoncée par le parent passe AVANT l'objectif du
-            jour et avant les leçons : c'est une épreuve datée, pas une
-            révision qu'on peut remettre à demain. */}
-        {compositions.data?.filter((c) => etatDeLaComposition(c) !== 'finie').map((c) => (
-          <Link
-            key={c.id}
-            to={`/enfant/${childId}/composition/${c.id}`}
-            className="monte relative block overflow-hidden rounded-[var(--radius-card)] border-2 border-ink bg-gold/25 px-4 py-4"
-          >
-            <p className="text-kid-xs font-black tracking-wide text-clay-dark">
-              {etatDeLaComposition(c) === 'en_cours' ? 'COMPOSITION COMMENCÉE' : 'COMPOSITION'}
-            </p>
-            <h2 className="mt-1 pr-14 text-kid-lg font-extrabold">{c.titre}</h2>
-            <p className="mt-1 text-kid-sm font-bold text-ink-2">
-              Sur {totalDe(c)} points · {c.lessons.length} leçon
-              {c.lessons.length > 1 ? 's' : ''}
-            </p>
-            <span className="absolute right-4 bottom-4 grid h-12 w-12 place-items-center rounded-full bg-ink text-xl text-white-warm shadow-[0_3px_0_var(--color-ink-2)]">
-              ▶
-            </span>
-          </Link>
-        ))}
-
-        {/* Les compositions déjà faites gardent leur note sous les yeux : une
-            note qu'on ne revoit jamais n'apprend rien. */}
-        {compositions.data?.filter((c) => etatDeLaComposition(c) === 'finie').slice(0, 2).map((c) => (
-          <section
-            key={c.id}
-            className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-white-warm/80 px-4 py-3"
-          >
-            <div className="min-w-0">
-              <p className="text-kid-xs font-black tracking-wide text-muted">COMPOSITION FINIE</p>
-              <p className="truncate text-kid-sm font-extrabold">{c.titre}</p>
-            </div>
-            <span className="flex shrink-0 items-center gap-2 text-right text-kid-lg font-black tabular-nums">
-              {note(c.justes ?? 0, totalDe(c))}
-              <span className="text-kid-sm text-clay-dark">
-                {mention(c.justes ?? 0, totalDe(c))}
-              </span>
-              {(() => {
-                const m = medailleDe(c.justes ?? 0, totalDe(c));
-                return m ? <Medaille metal={m} taille={28} /> : null;
-              })()}
-            </span>
-          </section>
-        ))}
+        {/* Les compositions du mois passent AVANT l'objectif du jour et avant
+            les leçons : ce sont des épreuves datées, pas des révisions qu'on
+            peut remettre à demain. Elles se rangent par mois, comme à l'école,
+            et le mois fini devient le bulletin. */}
+        {compositions.data && childId ? (
+          <CompositionsDuMois childId={childId} compositions={compositions.data} />
+        ) : null}
 
         {compositions.data ? <Palmares compositions={compositions.data} /> : null}
 

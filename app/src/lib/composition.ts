@@ -39,6 +39,14 @@ export type CompositionRow = {
   finie_le: string | null;
   justes: number | null;
   created_at: string;
+  /**
+   * Le mois de la composition, au premier du mois (« 2026-12-01 »), et la
+   * matière de l’épreuve. Vides pour les compositions données avant qu’on
+   * les range par mois : elles se rangent alors au mois de leur création,
+   * sous leur titre.
+   */
+  mois?: string | null;
+  matiere?: string | null;
 };
 
 /** Le strict nécessaire pour tirer : des leçons, des notions, des questions. */
@@ -316,6 +324,158 @@ export async function finirComposition(id: string, justes: number): Promise<void
     .eq('id', id)
     .is('finie_le', null);
   if (error) throw error;
+}
+
+// ── Les compositions du mois ────────────────────────────────────────────────
+//
+// À l’école, on compose chaque mois, et une matière à la fois : une épreuve de
+// français, une de mathématiques, une de sciences… puis vient le bulletin.
+// Le parent donne donc les compositions PAR MOIS, une épreuve par matière, et
+// l’enfant les retrouve rangées ainsi. Le mois et la matière sont écrits dans
+// la ligne, parce qu’ils sont une décision du parent : on prépare parfois la
+// composition de décembre le 30 novembre.
+
+/** « 2026-12 » : la clé d’un mois. */
+export type CleDeMois = string;
+
+/** La clé du mois d’une date (« 2026-12-03 » ou un instant ISO). */
+export function cleDeMoisDe(date: string | Date): CleDeMois {
+  if (typeof date === 'string' && /^\d{4}-\d{2}/.test(date) && !date.includes('T')) return date.slice(0, 7);
+  const d = typeof date === 'string' ? new Date(date) : date;
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+/** Le mois d’une composition : celui que le parent a choisi, sinon celui de sa création. */
+export function moisDe(c: Pick<CompositionRow, 'mois' | 'created_at'>): CleDeMois {
+  return c.mois ? c.mois.slice(0, 7) : cleDeMoisDe(c.created_at);
+}
+
+/** La matière d’une épreuve ; une ancienne composition se lit sous son titre. */
+export function matiereDe(c: Pick<CompositionRow, 'matiere' | 'titre'>): string {
+  return c.matiere?.trim() || c.titre;
+}
+
+/** Le premier jour du mois, tel qu’on l’écrit dans la ligne. */
+export function premierDuMois(cle: CleDeMois): string {
+  return cle + '-01';
+}
+
+/** « décembre 2026 ». */
+export function libelleDuMois(cle: CleDeMois): string {
+  const [a, m] = cle.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, 15)).toLocaleDateString('fr-FR', {
+    month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+/** Le mois d’avant ou d’après. */
+export function moisVoisin(cle: CleDeMois, decalage: number): CleDeMois {
+  const [a, m] = cle.split('-').map(Number);
+  const d = new Date(Date.UTC(a, m - 1 + decalage, 1));
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+}
+
+/** Les compositions rangées par mois, le plus récent d’abord, et par matière dans le mois. */
+export function parMois(compositions: CompositionRow[]): Array<{ mois: CleDeMois; epreuves: CompositionRow[] }> {
+  const groupes = new Map<CleDeMois, CompositionRow[]>();
+  for (const c of compositions) {
+    const cle = moisDe(c);
+    groupes.set(cle, [...(groupes.get(cle) ?? []), c]);
+  }
+  return [...groupes.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([mois, epreuves]) => ({
+      mois,
+      epreuves: [...epreuves].sort((a, b) =>
+        matiereDe(a).localeCompare(matiereDe(b), 'fr') || a.created_at.localeCompare(b.created_at)),
+    }));
+}
+
+/** Une note ramenée sur 20, à un dixième près. */
+export function surVingt(justes: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.round((justes / total) * 200) / 10;
+}
+
+/** « 13,5 » : un nombre sur 20 tel qu’on l’écrit sur un bulletin. */
+export function ecrireSurVingt(n: number): string {
+  return n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+}
+
+export type LigneDeBulletin = {
+  id: string;
+  matiere: string;
+  etat: EtatComposition;
+  justes: number | null;
+  total: number;
+  /** La note sur 20, si l’épreuve est finie. */
+  sur20: number | null;
+};
+
+export type Bulletin = {
+  mois: CleDeMois;
+  lignes: LigneDeBulletin[];
+  faites: number;
+  /** Les épreuves du mois, faites ou non. */
+  nombre: number;
+  /**
+   * La moyenne sur 20 des épreuves FINIES : chaque matière compte pareil,
+   * quel que soit son barème, comme sur un bulletin d’école. Vide tant
+   * qu’aucune n’est finie.
+   */
+  moyenne: number | null;
+  /** Toutes les épreuves du mois sont finies : le bulletin est complet. */
+  complet: boolean;
+};
+
+/** Le bulletin d’un mois, tiré de ses épreuves. */
+export function bulletinDuMois(mois: CleDeMois, epreuves: CompositionRow[]): Bulletin {
+  const lignes = epreuves.map((c): LigneDeBulletin => {
+    const etat = etatDeLaComposition(c);
+    const total = totalDe(c);
+    const justes = etat === 'finie' ? c.justes ?? 0 : null;
+    return {
+      id: c.id, matiere: matiereDe(c), etat, justes, total,
+      sur20: justes === null ? null : surVingt(justes, total),
+    };
+  });
+  const notes = lignes.map((l) => l.sur20).filter((n): n is number => n !== null);
+  const moyenne = notes.length
+    ? Math.round((notes.reduce((t, n) => t + n, 0) / notes.length) * 10) / 10
+    : null;
+  return {
+    mois, lignes, faites: notes.length, nombre: lignes.length, moyenne,
+    complet: lignes.length > 0 && notes.length === lignes.length,
+  };
+}
+
+/** Les leçons datées du mois (le jour du cours tombe dans ce mois). */
+export function leconsDuMois<T extends { taught_on: string | null }>(lecons: T[], mois: CleDeMois): T[] {
+  return lecons.filter((l) => l.taught_on !== null && l.taught_on.slice(0, 7) === mois);
+}
+
+/** Donne d’un coup les épreuves du mois, une par matière. */
+export async function creerCompositionsDuMois(params: {
+  parentId: string;
+  childId: string;
+  mois: CleDeMois;
+  epreuves: Array<{ matiere: string; lessons: string[]; questions: string[] }>;
+}): Promise<CompositionRow[]> {
+  const lignes = params.epreuves
+    .filter((e) => e.questions.length > 0)
+    .map((e) => ({
+      parent_id: params.parentId,
+      child_id: params.childId,
+      titre: `${e.matiere} — composition de ${libelleDuMois(params.mois)}`,
+      lessons: e.lessons,
+      questions: e.questions,
+      mois: premierDuMois(params.mois),
+      matiere: e.matiere,
+    }));
+  if (lignes.length === 0) return [];
+  const { data, error } = await supabase.from('compositions').insert(lignes).select('*');
+  if (error) throw error;
+  return (data ?? []) as CompositionRow[];
 }
 
 export async function supprimerComposition(id: string): Promise<void> {
