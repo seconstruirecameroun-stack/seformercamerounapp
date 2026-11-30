@@ -5,6 +5,8 @@ import PlateauDEssai from '../components/jeu/PlateauDEssai';
 import CourseDEssai from '../components/jeu/CourseDEssai';
 import RecompensesDEssai from '../components/epreuve/RecompensesDEssai';
 import PersonnageDEssai from '../components/avatar/PersonnageDEssai';
+import AvatarZipDemo from '../components/avatar/AvatarZipDemo';
+import IleDEssai from '../components/ile/IleDEssai';
 import CopieDEssai from '../components/epreuve/CopieDEssai';
 import { supabase } from '../lib/supabase';
 import type { ItemRow } from '../types/db';
@@ -97,6 +99,10 @@ const ONGLETS = [
     note: 'La voiture roule seule : l’enfant ne touche à rien. Ses réponses décident — turbo, choc ou bouclier. Les trois boutons les jouent ici.' },
   { cle: 'personnage', titre: 'Personnage 3D',
     note: 'Six enfants inventés : touche le personnage pour qu’il saute, salue ou tourne ; fais-le tourner du doigt.' },
+  { cle: 'ile', titre: 'L’île (prototype)',
+    note: 'Le monde de l’enfant : il l’ouvre avec les pouvoirs de ses leçons validées, et y joue avec le temps gagné en séance. Rien n’est enregistré.' },
+  { cle: 'zip', titre: 'Avatar du zip (v2)',
+    note: 'La version du fichier roblox-avatar-web-v2.zip, telle quelle, pour comparer. Glisse pour tourner, molette pour zoomer.' },
   { cle: 'recompenses', titre: 'Récompenses de BRAYNE',
     note: 'Niba et ses moments forts, la remise du bulletin avec sa médaille, et la vitrine de médailles. Rien n’est lu ni écrit en base.' },
   { cle: 'bonbons', titre: 'Plateau de bonbons',
@@ -113,7 +119,9 @@ export default function Banc() {
   const [onglet, setOnglet] = useState(() =>
     typeof window !== 'undefined' && window.location.hash === '#course' ? 'course'
       : window.location.hash === '#recompenses' ? 'recompenses'
-      : window.location.hash === '#personnage' ? 'personnage' : 'probleme');
+      : window.location.hash === '#personnage' ? 'personnage'
+      : window.location.hash === '#zip' ? 'zip'
+      : window.location.hash === '#ile' ? 'ile' : 'probleme');
   const [avecCle, setAvecCle] = useState(true);
   const [n, setN] = useState(0);
   const [etat, setEtat] = useState<{ correct: boolean } | null>(null);
@@ -155,7 +163,7 @@ export default function Banc() {
   const rejouer = () => { setN((x) => x + 1); setEtat(null); };
   const actif = ONGLETS.find((o) => o.cle === onglet)!;
 
-  if (onglet === 'bonbons' || onglet === 'copie' || onglet === 'course' || onglet === 'recompenses' || onglet === 'personnage') {
+  if (onglet === 'bonbons' || onglet === 'copie' || onglet === 'course' || onglet === 'recompenses' || onglet === 'personnage' || onglet === 'zip' || onglet === 'ile') {
     return (
       <main className="mx-auto max-w-md p-4 pb-24">
         <p className="rounded-xl bg-sand/70 px-3 py-2 text-kid-xs font-bold text-ink">
@@ -179,7 +187,7 @@ export default function Banc() {
           ))}
         </div>
         <p className="mt-2 text-kid-xs text-muted">{actif.note}</p>
-        {actif.cle === 'copie' ? <CopieDEssai /> : actif.cle === 'course' ? <CourseDEssai /> : actif.cle === 'recompenses' ? <RecompensesDEssai /> : actif.cle === 'personnage' ? <PersonnageDEssai /> : <PlateauDEssai />}
+        {actif.cle === 'copie' ? <CopieDEssai /> : actif.cle === 'course' ? <CourseDEssai /> : actif.cle === 'recompenses' ? <RecompensesDEssai /> : actif.cle === 'personnage' ? <PersonnageDEssai /> : actif.cle === 'zip' ? <AvatarZipDemo /> : actif.cle === 'ile' ? <IleDEssai /> : <PlateauDEssai />}
       </main>
     );
   }

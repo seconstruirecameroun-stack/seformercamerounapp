@@ -1,0 +1,155 @@
+/**
+ * Vérifications de l'île.
+ *
+ * La plus importante est la dernière : chaque zone, une fois son pouvoir
+ * gagné, doit être atteignable à pied depuis la plage. Une porte qui
+ * s'ouvre sur un mur serait une promesse trahie.
+ *
+ *   npx esbuild src/lib/ile.verif.ts --bundle --platform=node \
+ *     --outfile=node_modules/.cache/ile.verif.cjs --format=cjs \
+ *     && node node_modules/.cache/ile.verif.cjs
+ */
+
+import {
+  CARTE,
+  cristauxDe,
+  cristauxGagnes,
+  minutesParJour,
+  ileGardeeValide,
+  minutesActives,
+  secondesRestantes,
+  valideesParPouvoir,
+  DEPART,
+  ENTREES,
+  pouvoirQuiManque,
+  prochaineCible,
+  TAILLE,
+  actionSur,
+  casesDeDepart,
+  chemin,
+  gainDeSeance,
+  joursSansTravail,
+  jouerAction,
+  manquePourRangSuivant,
+  pouvoirDeLaMatiere,
+  prochaineZone,
+  rangDe,
+  rangsDe,
+  sommeilDe,
+  zoneDe,
+  type Zone,
+} from './ile';
+
+let ko = 0;
+const ok = (nom: string, vrai: boolean) => {
+  if (!vrai) {
+    ko++;
+    console.log('ÉCHEC : ' + nom);
+  }
+};
+
+// Les rangs
+ok('aucune leçon, aucun rang', rangDe(0) === 0);
+ok('une leçon ouvre le pouvoir', rangDe(1) === 1);
+ok('trois leçons renforcent', rangDe(3) === 2);
+ok('six leçons font maître', rangDe(6) === 3 && rangDe(40) === 3);
+ok('il manque deux leçons après une', manquePourRangSuivant(1) === 2);
+ok('rien ne manque au maître', manquePourRangSuivant(6) === null);
+
+// Les matières
+ok('les maths bâtissent', pouvoirDeLaMatiere('Mathématiques') === 'batisseur');
+ok('l’anglais parle', pouvoirDeLaMatiere('English') === 'parole');
+ok('l’agropastoral fait pousser', pouvoirDeLaMatiere('Éducation agropastorale') === 'mainVerte');
+ok('les sciences sociales explorent', pouvoirDeLaMatiere('Sciences sociales') === 'explorateur');
+ok('une matière inconnue ne donne rien', pouvoirDeLaMatiere('Dessin') === null);
+
+// Le temps de jeu
+ok('15 min de travail, 10 min de jeu', gainDeSeance(15, 0).minutesDeJeu === 10);
+ok('10 min de travail ne suffisent pas', gainDeSeance(10, 0).minutesDeJeu === 0);
+ok('le plafond du jour tient', gainDeSeance(60, 25, 30).minutesDeJeu === 5);
+ok('les cristaux ne sont pas plafonnés', gainDeSeance(60, 30, 30).cristaux === 40);
+
+// Le sommeil
+ok('hier, pas de jour perdu', joursSansTravail('2026-11-29', '2026-11-30') === 0);
+ok('trois jours pleins', joursSansTravail('2026-11-26', '2026-11-30') === 3);
+// Du mercredi 25 au lundi 30 : jeudi, vendredi, samedi, dimanche ; repos le samedi et le dimanche.
+ok('le week-end de repos ne compte pas', joursSansTravail('2026-11-25', '2026-11-30', [0, 6]) === 2);
+ok('éveillée le lendemain', sommeilDe(1) === 'eveillee');
+ok('endormie après quatre jours', sommeilDe(4) === 'endormie');
+
+// Les zones et la carte
+const rien = rangsDe({});
+const tout = rangsDe({ batisseur: 1, parole: 1, mainVerte: 1, explorateur: 1 });
+ok('la carte est carrée', CARTE.every((l) => l.length === TAILLE));
+ok('on part de la plage', zoneDe(DEPART) === 'plage');
+ok('sans pouvoir, le village est fermé', chemin(casesDeDepart(), rien, DEPART, { x: 7, y: 7 }) === null);
+ok('la rivière dit quoi faire', actionSur(casesDeDepart(), rien, { x: 5, y: 7 }).type === 'bloque');
+ok('la prochaine zone est le village', prochaineZone(rien) === 'village');
+ok('tout ouvert, plus rien à chercher', prochaineZone(tout) === null);
+
+// Les actions
+const cases = casesDeDepart();
+const batir = actionSur(cases, tout, { x: 6, y: 6 });
+ok('on bâtit sur un terrain', batir.type === 'batir');
+ok('sans cristaux, on ne bâtit pas', !jouerAction(cases, 2, { x: 6, y: 6 }, batir).ok);
+const bati = jouerAction(cases, 9, { x: 6, y: 6 }, batir);
+ok('la maison coûte cinq cristaux', bati.ok && bati.cristaux === 4 && bati.cases[6][6] === 'H');
+ok('la carte de départ ne bouge pas', cases[6][6] === 'h');
+const coffre = jouerAction(cases, 0, { x: 7, y: 1 }, actionSur(cases, tout, { x: 7, y: 1 }));
+ok('le coffre donne dix cristaux', coffre.cristaux === 10 && coffre.cases[1][7] === 'o');
+
+// Chaque zone ouverte est atteignable à pied, même après avoir tout bâti.
+let toutBati = casesDeDepart();
+toutBati.forEach((l, y) => l.forEach((c, x) => { if (c === 'h') toutBati = jouerAction(toutBati, 99, { x, y }, { type: 'batir', prix: 0 }).cases; }));
+const atteintes = new Set<Zone>(['plage']);
+for (let y = 0; y < TAILLE; y++)
+  for (let x = 0; x < TAILLE; x++) {
+    const z = zoneDe({ x, y });
+    if (atteintes.has(z) || CARTE[y][x] !== 'g') continue;
+    if (chemin(toutBati, tout, DEPART, { x, y })) atteintes.add(z);
+  }
+for (const z of ['village', 'foret', 'temple', 'sommet'] as Zone[]) ok('on atteint ' + z, atteintes.has(z));
+ok('le coffre se rejoint', chemin(toutBati, tout, DEPART, { x: 7, y: 1 }) !== null);
+ok('l’habitant se rejoint', chemin(toutBati, tout, DEPART, { x: 7, y: 8 }) !== null);
+
+// Le guidage
+ok('la flèche montre d’abord la rivière', JSON.stringify(prochaineCible(casesDeDepart(), rien, 0)) === JSON.stringify(ENTREES.village));
+ok('la rivière demande le Bâtisseur', pouvoirQuiManque(rien, ENTREES.village) === 'batisseur');
+ok('le brouillard demande l’Explorateur', pouvoirQuiManque(rien, ENTREES.sommet) === 'explorateur');
+ok('tout ouvert et riche : une maison', casesDeDepart()[prochaineCible(casesDeDepart(), tout, 9)!.y][prochaineCible(casesDeDepart(), tout, 9)!.x] === 'h');
+ok('tout ouvert et pauvre : le coffre', casesDeDepart()[prochaineCible(casesDeDepart(), tout, 0)!.y][prochaineCible(casesDeDepart(), tout, 0)!.x] === 'c');
+for (const [z, p] of Object.entries(ENTREES)) ok('l’entrée de ' + z + ' est dans sa zone', zoneDe(p) === z);
+
+// Le vrai travail
+const v = valideesParPouvoir([
+  { matiere: 'Mathématiques', validee: true },
+  { matiere: 'Mathématiques', validee: false },
+  { matiere: 'English', validee: true },
+  { matiere: 'Dessin', validee: true },
+  { matiere: null, validee: true },
+]);
+ok('une leçon de maths validée, une seule compte', v.batisseur === 1);
+ok('l’anglais compte pour la parole', v.parole === 1);
+ok('le dessin ne compte pour rien', v.mainVerte + v.explorateur === 0);
+// Deux jours de séances : 31 minutes (deux tranches), puis 14 (aucune).
+const seances = [31, 14];
+ok('10 cristaux par tranche de 15 minutes', cristauxGagnes(seances) === 20);
+ok('le reste d’un jour ne se reporte pas', cristauxGagnes([14, 14]) === 0);
+ok('les cristaux viennent des séances', cristauxDe(seances, casesDeDepart()) === 20);
+ok('une maison les dépense', cristauxDe(seances, jouerAction(casesDeDepart(), 99, { x: 6, y: 6 }, { type: 'batir', prix: 5 }).cases) === 15);
+ok('jamais de cristaux négatifs', cristauxDe([], jouerAction(casesDeDepart(), 99, { x: 6, y: 6 }, { type: 'batir', prix: 5 }).cases) === 0);
+const jours = minutesParJour(['2026-11-30T17:00:00+00:00', '2026-11-30T17:02:00+00:00', '2026-12-01T08:00:00+00:00']);
+ok('les minutes se rangent par jour', jours.get('2026-11-30') === 3 && jours.get('2026-12-01') === 1);
+const h = (m: number) => new Date(Date.UTC(2026, 10, 30, 17, 0) + m * 60_000).toISOString();
+ok('aucune réponse, aucune minute', minutesActives([]) === 0);
+ok('une réponse par minute pendant 15 minutes', minutesActives(Array.from({ length: 15 }, (_, i) => h(i))) === 15);
+ok('une longue pause ne compte qu’une minute', minutesActives([h(0), h(1), h(60), h(61)]) === 4);
+ok('15 min de travail, 10 min d’île', secondesRestantes(15, 0) === 600);
+ok('le temps joué se retire', secondesRestantes(15, 420) === 180);
+ok('jamais de temps négatif', secondesRestantes(15, 900) === 0);
+ok('une île gardée intacte se relit', ileGardeeValide({ cases: CARTE, guideVu: true, jour: '2026-11-30', secondesJouees: 5 })?.guideVu === true);
+ok('une île trafiquée est refusée', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 7 ? l.replace('r', 'g') : l)) }) === null);
+ok('une île gardée avec une maison bâtie se relit', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 6 ? '~....~Hgg~' : l)) }) !== null);
+
+if (ko > 0) throw new Error(ko + ' échec(s)');
+console.log('Île : tout est juste.');

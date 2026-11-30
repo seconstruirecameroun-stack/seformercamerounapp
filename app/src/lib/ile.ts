@@ -1,0 +1,465 @@
+/**
+ * L'île de l'enfant : un petit monde qu'il ouvre avec les pouvoirs de ses
+ * leçons.
+ *
+ * POURQUOI. Après une longue séance, l'enfant est fatigué. L'île lui donne
+ * une pause qu'il a gagnée, et une raison de revenir travailler : derrière
+ * la rivière, il y a un village, et il faut le pouvoir du Bâtisseur pour y
+ * jeter un pont.
+ *
+ * TROIS RÈGLES :
+ *
+ *   UN POUVOIR VIENT D'UNE LEÇON VALIDÉE. Pas d'un clic, pas d'une série :
+ *   d'un sans-faute. Chaque matière donne le sien, et il sert vraiment sur
+ *   l'île — les maths bâtissent, les sciences font pousser, les langues
+ *   ouvrent les portes à mots, l'histoire-géo lève le brouillard.
+ *
+ *   LE JEU SE PAIE EN TRAVAIL, ET IL A UNE FIN. Une séance donne un ticket
+ *   de quelques minutes ; le parent fixe le plafond du jour. Quand le ticket
+ *   est fini, le personnage rentre dormir.
+ *
+ *   ON NE PERD JAMAIS CE QU'ON A GAGNÉ. Sans travail, l'île s'endort : les
+ *   habitants attendent, les champs ne poussent plus. Une séance la réveille.
+ *   Rien n'est détruit — la peur de perdre n'apprend rien à un enfant de
+ *   neuf ans. Les jours de repos fixés par le parent ne comptent pas.
+ *
+ * Tout ici est pur, et vérifié par ile.verif.ts.
+ */
+
+// ── Les pouvoirs ────────────────────────────────────────────────────────────
+
+export type Pouvoir = 'batisseur' | 'parole' | 'mainVerte' | 'explorateur';
+
+export const POUVOIRS: Array<{ cle: Pouvoir; nom: string; matieres: string; fait: string; couleur: string }> = [
+  { cle: 'batisseur', nom: 'Bâtisseur', matieres: 'Maths', fait: 'bâtir des ponts et des maisons', couleur: '#f59e0b' },
+  { cle: 'parole', nom: 'Parole magique', matieres: 'Français, anglais', fait: 'ouvrir les portes à mots et parler aux habitants', couleur: '#8b5cf6' },
+  { cle: 'mainVerte', nom: 'Main verte', matieres: 'Sciences, agropastoral', fait: 'ouvrir les fourrés et faire pousser les champs', couleur: '#16a34a' },
+  { cle: 'explorateur', nom: 'Explorateur', matieres: 'Histoire, géographie', fait: 'lever le brouillard sur la carte', couleur: '#0ea5e9' },
+];
+
+/** Leçons validées qu'il faut pour chaque rang : 1 ouvre, 3 renforce, 6 fait maître. */
+export const SEUILS_DE_RANG = [1, 3, 6];
+export const NOMS_DE_RANG = ['Pas encore', 'Apprenti', 'Fort', 'Maître'];
+
+export function rangDe(leconsValidees: number): number {
+  return SEUILS_DE_RANG.filter((s) => leconsValidees >= s).length;
+}
+
+export type Rangs = Record<Pouvoir, number>;
+
+export function rangsDe(validees: Partial<Record<Pouvoir, number>>): Rangs {
+  return {
+    batisseur: rangDe(validees.batisseur ?? 0),
+    parole: rangDe(validees.parole ?? 0),
+    mainVerte: rangDe(validees.mainVerte ?? 0),
+    explorateur: rangDe(validees.explorateur ?? 0),
+  };
+}
+
+/** Combien de leçons manquent pour le rang suivant ; null au rang Maître. */
+export function manquePourRangSuivant(leconsValidees: number): number | null {
+  const s = SEUILS_DE_RANG.find((x) => leconsValidees < x);
+  return s === undefined ? null : s - leconsValidees;
+}
+
+const sansAccent = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/**
+ * Le pouvoir qu'une matière donne, d'après son nom tel que le parent l'a
+ * écrit. Une matière qu'on ne reconnaît pas ne donne rien plutôt que de
+ * donner au hasard.
+ */
+export function pouvoirDeLaMatiere(nom: string): Pouvoir | null {
+  const n = sansAccent(nom);
+  if (/math|calcul|numera|geometr/.test(n)) return 'batisseur';
+  if (/histoire|geograph|social|civi|history/.test(n)) return 'explorateur';
+  if (/scien|agro|nature|vivant|environ/.test(n)) return 'mainVerte';
+  if (/francais|anglais|english|lecture|ecriture|langu|grammaire|conjugaison|vocabulaire|dictee/.test(n)) return 'parole';
+  return null;
+}
+
+// ── Le temps de jeu ─────────────────────────────────────────────────────────
+
+/** Une séance de 15 minutes vaut 10 minutes d'île. */
+export const MINUTES_DE_TRAVAIL_PAR_TICKET = 15;
+export const MINUTES_DE_JEU_PAR_TICKET = 10;
+/** Le plafond par défaut ; le parent le change. */
+export const PLAFOND_DU_JOUR = 30;
+export const CRISTAUX_PAR_TICKET = 10;
+
+/**
+ * Ce qu'une séance rapporte : des minutes d'île, sans dépasser ce qui reste
+ * du plafond du jour, et des cristaux. Les cristaux, eux, ne sont pas
+ * plafonnés : ils disent le travail fait, pas le temps de jeu.
+ */
+export function gainDeSeance(minutesDeTravail: number, minutesDejaGagneesAujourdhui: number, plafond = PLAFOND_DU_JOUR) {
+  const tickets = Math.floor(Math.max(0, minutesDeTravail) / MINUTES_DE_TRAVAIL_PAR_TICKET);
+  const reste = Math.max(0, plafond - minutesDejaGagneesAujourdhui);
+  return {
+    minutesDeJeu: Math.min(tickets * MINUTES_DE_JEU_PAR_TICKET, reste),
+    cristaux: tickets * CRISTAUX_PAR_TICKET,
+    plafondAtteint: tickets * MINUTES_DE_JEU_PAR_TICKET >= reste,
+  };
+}
+
+// ── Le sommeil de l'île ─────────────────────────────────────────────────────
+
+/**
+ * Les jours sans travail entre deux dates (AAAA-MM-JJ), sans compter
+ * aujourd'hui ni les jours de repos de la semaine (0 = dimanche).
+ */
+export function joursSansTravail(dernierJour: string | null, aujourdhui: string, repos: number[] = []): number {
+  if (!dernierJour) return 0;
+  const un = 86_400_000;
+  const debut = Date.parse(dernierJour + 'T00:00:00Z');
+  const fin = Date.parse(aujourdhui + 'T00:00:00Z');
+  let n = 0;
+  for (let t = debut + un; t < fin; t += un) {
+    if (!repos.includes(new Date(t).getUTCDay())) n++;
+  }
+  return n;
+}
+
+export type Sommeil = 'eveillee' | 'somnolente' | 'endormie';
+
+export function sommeilDe(jours: number): Sommeil {
+  return jours <= 1 ? 'eveillee' : jours <= 3 ? 'somnolente' : 'endormie';
+}
+
+// ── La carte ────────────────────────────────────────────────────────────────
+
+/**
+ * La carte, ligne par ligne. Chaque lettre est une case :
+ *   ~ eau        . sable       g herbe        t arbre      m rocher
+ *   r gué de la rivière (un pont, avec le Bâtisseur)
+ *   f fourré (s'ouvre avec la Main verte)
+ *   p porte à mots (s'ouvre avec la Parole magique)
+ *   h terrain à bâtir   P habitant   T temple   c coffre
+ * Ce qu'on y ajoute :   H maison   F champ   o coffre ouvert
+ */
+export const CARTE = [
+  '~~~~~~~~~~',
+  '~tgtg~gcg~',
+  '~gtgg~ggm~',
+  '~tggt~gTg~',
+  '~gtgg~ggg~',
+  '~ttft~mpm~',
+  '~....~hgg~',
+  '~....rggh~',
+  '~..~.~gPg~',
+  '~~~~~~~~~~',
+];
+
+export type Zone = 'plage' | 'village' | 'foret' | 'temple' | 'sommet';
+
+/** La zone de chaque case, même forme que la carte. */
+const ZONES_BRUTES = [
+  '0000000000',
+  '0222204440',
+  '0222204440',
+  '0222203330',
+  '0222203330',
+  '0222201310',
+  '0000001110',
+  '0000011110',
+  '0000001110',
+  '0000000000',
+];
+const ZONE_DU_CHIFFRE: Zone[] = ['plage', 'village', 'foret', 'temple', 'sommet'];
+
+export const ZONES: Record<Zone, { nom: string; pouvoir: Pouvoir | null; indice: string }> = {
+  plage: { nom: 'La plage', pouvoir: null, indice: '' },
+  village: { nom: 'Le village', pouvoir: 'batisseur', indice: 'Il te faut le pouvoir Bâtisseur pour construire un pont. Valide une leçon de maths !' },
+  foret: { nom: 'La forêt', pouvoir: 'mainVerte', indice: 'Le fourré est trop épais. Valide une leçon de sciences pour avoir la Main verte !' },
+  temple: { nom: 'Le temple', pouvoir: 'parole', indice: 'La porte attend un mot magique. Valide une leçon de français ou d’anglais !' },
+  sommet: { nom: 'Le sommet', pouvoir: 'explorateur', indice: 'Le brouillard cache le sommet. Valide une leçon d’histoire ou de géo pour le lever !' },
+};
+
+export type Position = { x: number; y: number };
+export const DEPART: Position = { x: 2, y: 7 };
+export const TAILLE = CARTE.length;
+
+export function zoneDe(p: Position): Zone {
+  return ZONE_DU_CHIFFRE[Number(ZONES_BRUTES[p.y]?.[p.x] ?? 0)];
+}
+
+export function zoneOuverte(z: Zone, r: Rangs): boolean {
+  const p = ZONES[z].pouvoir;
+  return p === null || r[p] >= 1;
+}
+
+export type Cases = string[][];
+
+export function casesDeDepart(): Cases {
+  return CARTE.map((l) => l.split(''));
+}
+
+const MARCHABLES = new Set(['.', 'g', 'F', 'r', 'f', 'p']);
+
+export function marchable(cases: Cases, r: Rangs, p: Position): boolean {
+  const c = cases[p.y]?.[p.x];
+  if (c === undefined || !MARCHABLES.has(c)) return false;
+  return zoneOuverte(zoneDe(p), r);
+}
+
+/** Le brouillard ne couvre que le sommet, tant que l'Explorateur dort. */
+export function sousLeBrouillard(r: Rangs, p: Position): boolean {
+  return zoneDe(p) === 'sommet' && !zoneOuverte('sommet', r);
+}
+
+const VOISINS = [
+  { x: 1, y: 0 },
+  { x: -1, y: 0 },
+  { x: 0, y: 1 },
+  { x: 0, y: -1 },
+];
+
+/**
+ * Le plus court chemin de `de` vers `vers`, cases marchables seulement,
+ * sans la case de départ. Si `vers` ne se marche pas (une maison à bâtir,
+ * un habitant), le chemin s'arrête sur une case voisine. Null si on ne peut
+ * pas y aller.
+ */
+export function chemin(cases: Cases, r: Rangs, de: Position, vers: Position): Position[] | null {
+  const cle = (p: Position) => p.y * TAILLE + p.x;
+  const butMarchable = marchable(cases, r, vers);
+  const estBut = (p: Position) =>
+    butMarchable
+      ? p.x === vers.x && p.y === vers.y
+      : Math.abs(p.x - vers.x) + Math.abs(p.y - vers.y) === 1;
+  if (estBut(de)) return [];
+  const venu = new Map<number, Position | null>([[cle(de), null]]);
+  const file: Position[] = [de];
+  while (file.length) {
+    const p = file.shift()!;
+    for (const d of VOISINS) {
+      const q = { x: p.x + d.x, y: p.y + d.y };
+      if (venu.has(cle(q)) || !marchable(cases, r, q)) continue;
+      venu.set(cle(q), p);
+      if (estBut(q)) {
+        const route: Position[] = [];
+        for (let c: Position | null = q; c && cle(c) !== cle(de); c = venu.get(cle(c)) ?? null) route.unshift(c);
+        return route;
+      }
+      file.push(q);
+    }
+  }
+  return null;
+}
+
+// ── Les actions ─────────────────────────────────────────────────────────────
+
+export const PRIX_MAISON = 5;
+export const PRIX_CHAMP = 2;
+export const CRISTAUX_DU_COFFRE = 10;
+
+export type Action =
+  | { type: 'marcher' }
+  | { type: 'bloque'; message: string }
+  | { type: 'batir'; prix: number }
+  | { type: 'planter'; prix: number }
+  | { type: 'parler' }
+  | { type: 'ouvrir' }
+  | { type: 'rien'; message: string };
+
+/** Ce que fait un appui sur une case. Rien n'est joué ici : on le décrit. */
+export function actionSur(cases: Cases, r: Rangs, p: Position): Action {
+  const c = cases[p.y]?.[p.x];
+  const z = zoneDe(p);
+  if (!zoneOuverte(z, r)) return { type: 'bloque', message: ZONES[z].indice };
+  switch (c) {
+    case 'h':
+      return { type: 'batir', prix: PRIX_MAISON };
+    case 'g':
+      return r.mainVerte >= 1 ? { type: 'planter', prix: PRIX_CHAMP } : { type: 'marcher' };
+    case 'P':
+      return r.parole >= 1
+        ? { type: 'parler' }
+        : { type: 'rien', message: 'L’habitant te sourit, mais tu ne comprends pas encore sa langue.' };
+    case 'c':
+      return { type: 'ouvrir' };
+    case 'H':
+      return { type: 'rien', message: 'Ta maison ! Les habitants sont contents.' };
+    case 'o':
+      return { type: 'rien', message: 'Le coffre est vide : tu l’as déjà ouvert.' };
+    case 'T':
+      return { type: 'rien', message: 'Le temple des mots. Il garde tout ce que tu as appris.' };
+    case '~':
+      return { type: 'rien', message: 'C’est la mer.' };
+    case 't':
+    case 'm':
+      return { type: 'rien', message: c === 't' ? 'Un grand arbre.' : 'Un rocher, trop haut pour passer.' };
+    default:
+      return { type: 'marcher' };
+  }
+}
+
+/** Ce qu'une action change à l'île : les cases et les cristaux. */
+export function jouerAction(cases: Cases, cristaux: number, p: Position, a: Action): { cases: Cases; cristaux: number; ok: boolean } {
+  const avec = (lettre: string) => cases.map((l, y) => (y === p.y ? l.map((c, x) => (x === p.x ? lettre : c)) : l));
+  if ((a.type === 'batir' || a.type === 'planter') && cristaux < a.prix) return { cases, cristaux, ok: false };
+  if (a.type === 'batir') return { cases: avec('H'), cristaux: cristaux - a.prix, ok: true };
+  if (a.type === 'planter') return { cases: avec('F'), cristaux: cristaux - a.prix, ok: true };
+  if (a.type === 'ouvrir') return { cases: avec('o'), cristaux: cristaux + CRISTAUX_DU_COFFRE, ok: true };
+  return { cases, cristaux, ok: true };
+}
+
+/** La prochaine zone fermée, pour dire à l'enfant ce qu'il peut aller chercher. */
+export function prochaineZone(r: Rangs): Zone | null {
+  const ordre: Zone[] = ['village', 'foret', 'temple', 'sommet'];
+  return ordre.find((z) => !zoneOuverte(z, r)) ?? null;
+}
+
+export const PAROLES_D_HABITANTS = [
+  'Merci pour le pont ! Maintenant, je peux aller au marché.',
+  'Tu as travaillé aujourd’hui ? Ça se voit, tu brilles !',
+  'Il paraît qu’un coffre attend au sommet…',
+  'Bon courage pour ta prochaine leçon !',
+];
+
+// ── Le guidage ──────────────────────────────────────────────────────────────
+
+/** La case qui ferme chaque zone : là où l'enfant bute, et où le pouvoir agit. */
+export const ENTREES: Record<Exclude<Zone, 'plage'>, Position> = {
+  village: { x: 5, y: 7 },
+  foret: { x: 3, y: 5 },
+  temple: { x: 7, y: 5 },
+  sommet: { x: 7, y: 2 },
+};
+
+/** Le pouvoir qui manque pour une case, ou null si elle est ouverte. */
+export function pouvoirQuiManque(r: Rangs, p: Position): Pouvoir | null {
+  const z = zoneDe(p);
+  return zoneOuverte(z, r) ? null : ZONES[z].pouvoir;
+}
+
+/**
+ * La prochaine chose à faire, pour la flèche du jeu : une zone encore
+ * fermée d'abord (c'est elle qui renvoie à la leçon), puis une maison s'il a
+ * de quoi la payer, puis le coffre. Null quand il n'y a rien à montrer.
+ */
+export function prochaineCible(cases: Cases, r: Rangs, cristaux: number): Position | null {
+  const z = prochaineZone(r);
+  if (z && z !== 'plage') return ENTREES[z];
+  const trouver = (lettre: string): Position | null => {
+    for (let y = 0; y < TAILLE; y++) for (let x = 0; x < TAILLE; x++) if (cases[y][x] === lettre) return { x, y };
+    return null;
+  };
+  if (cristaux >= PRIX_MAISON) {
+    const h = trouver('h');
+    if (h) return h;
+  }
+  return trouver('c');
+}
+
+// ── Le vrai travail de l'enfant ─────────────────────────────────────────────
+
+/**
+ * Les leçons validées, rangées par le pouvoir que leur matière donne. Une
+ * leçon d'une matière qu'on ne reconnaît pas ne compte pour aucun pouvoir.
+ */
+export function valideesParPouvoir(lecons: Array<{ matiere: string | null; validee: boolean }>): Record<Pouvoir, number> {
+  const v: Record<Pouvoir, number> = { batisseur: 0, parole: 0, mainVerte: 0, explorateur: 0 };
+  for (const l of lecons) {
+    const p = l.validee && l.matiere ? pouvoirDeLaMatiere(l.matiere) : null;
+    if (p) v[p] += 1;
+  }
+  return v;
+}
+
+/**
+ * Le jour où l'île est arrivée dans l'app. Seul le travail fait depuis
+ * rapporte des cristaux : compter tout le passé donnait des centaines de
+ * cristaux dès la première visite, et l'île se bâtissait sans une séance de
+ * plus. Les pouvoirs, eux, comptent toutes les leçons validées, d'avant
+ * comme d'après — ils disent ce que l'enfant sait.
+ */
+export const ILE_ARRIVEE = '2026-11-30';
+
+/**
+ * Les cristaux gagnés : 10 par tranche de 15 minutes de vrai travail, jour
+ * par jour. Le reste d'un jour ne se reporte pas sur le lendemain, comme le
+ * ticket.
+ */
+export function cristauxGagnes(minutesParJour: number[]): number {
+  return minutesParJour.reduce((t, m) => t + Math.floor(Math.max(0, m) / MINUTES_DE_TRAVAIL_PAR_TICKET) * CRISTAUX_PAR_TICKET, 0);
+}
+
+/**
+ * Les cristaux de l'enfant. Ils ne sont pas stockés : ils se recalculent
+ * de ses séances (ce qu'il a gagné) et de l'île (ce qu'il y a bâti, planté,
+ * ouvert). Un appareil qui oublie l'île rend les cristaux dépensés ; il ne
+ * peut pas en inventer.
+ */
+export function cristauxDe(minutesParJour: number[], cases: Cases): number {
+  let net = cristauxGagnes(minutesParJour);
+  for (const l of cases)
+    for (const c of l) {
+      if (c === 'H') net -= PRIX_MAISON;
+      if (c === 'F') net -= PRIX_CHAMP;
+      if (c === 'o') net += CRISTAUX_DU_COFFRE;
+    }
+  return Math.max(0, net);
+}
+
+/** Au-delà de trois minutes sans réponse, l'enfant n'est plus en train de travailler. */
+export const PAUSE_MAX_MINUTES = 3;
+
+/**
+ * Les minutes de vrai travail dans une liste de réponses horodatées : le
+ * temps entre deux réponses, sauf les longues pauses, qui ne comptent que
+ * pour une minute. La première réponse vaut une minute.
+ */
+export function minutesActives(horodatages: string[]): number {
+  const t = horodatages.map((h) => Date.parse(h)).filter(Number.isFinite).sort((a, b) => a - b);
+  if (t.length === 0) return 0;
+  let ms = 60_000;
+  for (let i = 1; i < t.length; i++) {
+    const ecart = t[i] - t[i - 1];
+    ms += ecart <= PAUSE_MAX_MINUTES * 60_000 ? ecart : 60_000;
+  }
+  return Math.floor(ms / 60_000);
+}
+
+/** Les minutes de vrai travail, jour par jour (AAAA-MM-JJ, en UTC comme le reste de l'app). */
+export function minutesParJour(horodatages: string[]): Map<string, number> {
+  const parJour = new Map<string, string[]>();
+  for (const h of horodatages) {
+    const j = h.slice(0, 10);
+    parJour.set(j, [...(parJour.get(j) ?? []), h]);
+  }
+  return new Map([...parJour].map(([j, hs]) => [j, minutesActives(hs)]));
+}
+
+/** L'île telle qu'un appareil la garde : ses cases, le guide, et le temps joué du jour. */
+export type IleGardee = {
+  cases: string[];
+  guideVu: boolean;
+  jour: string;
+  secondesJouees: number;
+  /** Les rangs que l'île a déjà fêtés : un pouvoir gagné pendant l'absence se fête au retour. */
+  rangsVus: Rangs | null;
+};
+
+export function ileGardeeValide(brut: unknown): IleGardee | null {
+  const g = brut as Partial<IleGardee> | null;
+  if (!g || !Array.isArray(g.cases) || g.cases.length !== TAILLE) return null;
+  if (!g.cases.every((l, y) => typeof l === 'string' && l.length === TAILLE && [...l].every((c, x) => c === CARTE[y][x] || (CARTE[y][x] === 'h' && c === 'H') || (CARTE[y][x] === 'g' && c === 'F') || (CARTE[y][x] === 'c' && c === 'o'))))
+    return null;
+  return {
+    cases: g.cases,
+    guideVu: Boolean(g.guideVu),
+    jour: typeof g.jour === 'string' ? g.jour : '',
+    secondesJouees: typeof g.secondesJouees === 'number' && g.secondesJouees >= 0 ? g.secondesJouees : 0,
+    rangsVus:
+      g.rangsVus && (['batisseur', 'parole', 'mainVerte', 'explorateur'] as const).every((p) => typeof g.rangsVus![p] === 'number')
+        ? g.rangsVus
+        : null,
+  };
+}
+
+/** Les secondes d'île qui restent aujourd'hui. */
+export function secondesRestantes(minutesDeTravailDuJour: number, secondesDejaJouees: number, plafond = PLAFOND_DU_JOUR): number {
+  const gagnees = gainDeSeance(minutesDeTravailDuJour, 0, plafond).minutesDeJeu * 60;
+  return Math.max(0, gagnees - secondesDejaJouees);
+}

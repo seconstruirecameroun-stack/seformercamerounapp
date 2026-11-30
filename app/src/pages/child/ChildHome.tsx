@@ -382,6 +382,29 @@ export default function ChildHome() {
             énergie, et le prochain objet que sa séance peut lui rapporter. */}
         {childId ? <CartePersonnage childId={childId} /> : null}
 
+        {/* Son île : la pause qu'il gagne en travaillant, avec les pouvoirs
+            de ses leçons validées. */}
+        {childId ? (
+          <Link
+            to={`/enfant/${childId}/ile`}
+            className="monte flex min-h-[72px] items-center gap-3 rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(135deg,var(--color-sky),var(--color-mint))] px-4 py-3"
+          >
+            <svg viewBox="-30 -22 60 40" className="h-12 w-16 shrink-0" aria-hidden>
+              <polygon points="0,-12 28,2 0,16 -28,2" fill="#f3dfae" />
+              <polygon points="0,-12 28,2 0,16 -28,2" fill="#a9d98b" transform="scale(0.62) translate(6 -2)" />
+              <rect x={-2} y={-16} width={3} height={10} fill="#8a5a33" />
+              <circle cx={-0.5} cy={-18} r={6} fill="#4caf50" />
+              <rect x={8} y={-6} width={8} height={7} fill="#d9b48a" />
+              <polygon points="7,-6 12,-11 17,-6" fill="#b4442f" />
+            </svg>
+            <div className="min-w-0 flex-1">
+              <p className="text-kid font-black leading-tight">Mon île</p>
+              <p className="text-kid-sm font-bold leading-tight text-ink-2">Joue avec les pouvoirs de tes leçons</p>
+            </div>
+            <span aria-hidden className="text-kid-lg font-black">→</span>
+          </Link>
+        ) : null}
+
         {/* Niba parle en premier : c'est lui qui donne la raison de jouer
             aujourd'hui, avant même de montrer quelle leçon. */}
         <section className="monte flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-white-warm/85 px-4 py-3">

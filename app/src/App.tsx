@@ -13,6 +13,7 @@ import ChildHome from './pages/child/ChildHome';
 import Matiere from './pages/child/Matiere';
 import Composition from './pages/child/Composition';
 import Personnage from './pages/child/Personnage';
+import MonIle from './pages/child/MonIle';
 import NouvelleComposition from './pages/parent/NouvelleComposition';
 
 /**
@@ -92,6 +93,15 @@ export default function App() {
           element={
             <RequireParent>
               <Personnage />
+            </RequireParent>
+          }
+        />
+        {/* L'île est à l'enfant, comme son personnage : il y entre sans code. */}
+        <Route
+          path="/enfant/:childId/ile"
+          element={
+            <RequireParent>
+              <MonIle />
             </RequireParent>
           }
         />

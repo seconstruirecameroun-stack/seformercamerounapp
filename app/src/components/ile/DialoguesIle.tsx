@@ -1,0 +1,211 @@
+import { NOMS_DE_RANG, POUVOIRS, manquePourRangSuivant, type Pouvoir, type Rangs } from '../../lib/ile';
+import type { Apparence } from '../avatar/apparence';
+import PersonnageIle, { type Equipement } from './PersonnageIle';
+
+/**
+ * Ce qui parle à l'enfant sur l'île : le guide de la première visite, le
+ * dialogue du pouvoir qui manque, la fête d'une zone qui s'ouvre, et la
+ * fiche de son personnage.
+ *
+ * Chaque carte a sa propre couche (will-change) : sans elle, Chrome peignait
+ * la carte sous l'île, dont la caméra est animée, alors qu'elle recevait
+ * bien les touchers — l'enfant aurait touché un bouton invisible.
+ *
+ * Tout tient dans une carte posée en bas de l'île, comme les bulles d'un
+ * jeu vidéo : une phrase courte, un ou deux gros boutons. L'enfant ne lit
+ * jamais un paragraphe pour savoir quoi faire.
+ */
+
+export const GUIDE = 'Papa Ndolo';
+
+/** Les étapes du guide. `cible` dit ce que la flèche montre pendant l'étape. */
+export const ETAPES_DU_GUIDE: Array<{ texte: string; cible: 'rien' | 'sable' | 'riviere' | 'ticket' | 'personnage' }> = [
+  { texte: `Bienvenue sur ton île ! Je suis ${GUIDE}. Touche le sable pour marcher.`, cible: 'sable' },
+  { texte: 'Tu vois la rivière ? Pour passer, il te faut un pouvoir. Tes leçons te le donnent.', cible: 'riviere' },
+  { texte: 'Ton ticket 🎟️ dit combien de temps tu peux jouer. 15 minutes de leçon = 10 minutes d’île.', cible: 'ticket' },
+  { texte: 'Touche ton personnage pour voir tes pouvoirs et tes objets. Bonne aventure !', cible: 'personnage' },
+];
+
+function Carte({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="absolute inset-x-2 bottom-2 z-10 will-change-transform rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-3 shadow-[var(--shadow-card)] [animation:ile-monte_220ms_var(--ease-out-quint)]">
+      <style>{'@keyframes ile-monte{from{transform:translateY(24px);opacity:0}}'}</style>
+      {children}
+    </div>
+  );
+}
+
+const Bouton = ({ principal, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { principal?: boolean }) => (
+  <button
+    type="button"
+    {...p}
+    className={
+      'min-h-[54px] flex-1 rounded-full px-4 text-kid-sm font-black ' +
+      (principal ? 'bg-clay text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]' : 'border-2 border-line bg-white-warm text-ink')
+    }
+  />
+);
+
+/** Le guide, un vieux pêcheur de l'île. */
+function PortraitGuide() {
+  return (
+    <svg viewBox="-20 -46 40 50" className="size-14 shrink-0" aria-hidden>
+      <circle cx={0} cy={-20} r={20} fill="var(--color-sky)" />
+      <rect x={-10} y={-12} width={20} height={16} rx={6} fill="#2f6db5" />
+      <circle cx={0} cy={-22} r={10} fill="#6b3e1e" />
+      <path d="M-7,-16 q7,7 14,0 q-2,4 -7,4 q-5,0 -7,-4z" fill="#e8e8ec" />
+      <circle cx={-3.5} cy={-24} r={1.4} fill="#14100d" />
+      <circle cx={3.5} cy={-24} r={1.4} fill="#14100d" />
+      <ellipse cx={0} cy={-32} rx={14} ry={3} fill="#d9b48a" />
+      <path d="M-8,-32 q0,-8 8,-8 q8,0 8,8z" fill="#d9b48a" />
+    </svg>
+  );
+}
+
+export function Guide({ etape, onSuivant, onPasser }: { etape: number; onSuivant: () => void; onPasser: () => void }) {
+  const e = ETAPES_DU_GUIDE[etape];
+  const derniere = etape === ETAPES_DU_GUIDE.length - 1;
+  return (
+    <Carte>
+      <div className="flex items-start gap-3">
+        <PortraitGuide />
+        <div>
+          <p className="text-kid-xs font-black text-ink-2">{GUIDE} · {etape + 1}/{ETAPES_DU_GUIDE.length}</p>
+          <p className="text-kid-sm font-bold leading-snug">{e.texte}</p>
+        </div>
+      </div>
+      <div className="mt-3 flex gap-2">
+        {derniere ? null : <Bouton onClick={onPasser}>Passer</Bouton>}
+        {e.cible === 'sable' ? null : <Bouton principal onClick={onSuivant}>{derniere ? 'C’est parti !' : 'Suivant'}</Bouton>}
+      </div>
+    </Carte>
+  );
+}
+
+export function DialoguePouvoir({
+  pouvoir,
+  validees,
+  disponible = true,
+  onAller,
+  onFermer,
+}: {
+  pouvoir: Pouvoir;
+  validees: number;
+  /** Faux quand aucune leçon de cette matière n'attend : le bouton mènerait nulle part. */
+  disponible?: boolean;
+  onAller: () => void;
+  onFermer: () => void;
+}) {
+  const p = POUVOIRS.find((x) => x.cle === pouvoir)!;
+  const manque = manquePourRangSuivant(validees) ?? 0;
+  const matiere = p.matieres.split(',')[0];
+  return (
+    <Carte>
+      <div className="flex items-start gap-3">
+        <PortraitGuide />
+        <div>
+          <p className="text-kid-xs font-black" style={{ color: p.couleur }}>☆ {p.nom}</p>
+          <p className="text-kid-sm font-bold leading-snug">
+            Il te faut le pouvoir {p.nom} !{' '}
+            {disponible
+              ? `Valide ${manque > 1 ? manque + ' leçons' : 'une leçon'} de ${p.matieres.toLowerCase().replace(',', ' ou')} pour l’avoir.`
+              : `Tu n’as pas encore de leçon de ${matiere.toLowerCase()} à valider : demande à tes parents d’en ajouter une.`}
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 flex gap-2">
+        {disponible ? (
+          <>
+            <Bouton onClick={onFermer}>Plus tard</Bouton>
+            <Bouton principal onClick={onAller}>Mes leçons de {matiere}</Bouton>
+          </>
+        ) : (
+          <Bouton principal onClick={onFermer}>D’accord</Bouton>
+        )}
+      </div>
+    </Carte>
+  );
+}
+
+export function Fete({ pouvoir, zone, onVoir }: { pouvoir: Pouvoir; zone: string; onVoir: () => void }) {
+  const p = POUVOIRS.find((x) => x.cle === pouvoir)!;
+  return (
+    <Carte>
+      <p className="text-center text-kid-xs font-black" style={{ color: p.couleur }}>★ Nouveau pouvoir ★</p>
+      <p className="text-center text-kid font-black">{p.nom} !</p>
+      <p className="text-center text-kid-sm font-bold text-ink-2">Ta leçon l’a gagné : {zone.toLowerCase()} s’ouvre.</p>
+      <div className="mt-3 flex">
+        <Bouton principal onClick={onVoir}>Allons voir !</Bouton>
+      </div>
+    </Carte>
+  );
+}
+
+export function FichePersonnage({
+  apparence,
+  equipement,
+  energie,
+  rangs,
+  validees,
+  niveau,
+  onFermer,
+  onPage,
+}: {
+  apparence: Apparence;
+  equipement: Equipement;
+  energie: number;
+  rangs: Rangs;
+  validees: Record<Pouvoir, number>;
+  niveau?: string;
+  onFermer: () => void;
+  onPage?: () => void;
+}) {
+  const objets = Object.values(equipement).filter(Boolean);
+  const couleur = energie >= 60 ? '#22c55e' : energie >= 40 ? '#f59e0b' : '#ef4444';
+  return (
+    <div className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-white-warm p-3 will-change-transform">
+      <div className="flex items-center gap-3">
+        <svg viewBox="-28 -62 56 68" className="h-28 w-24 shrink-0 rounded-[var(--radius-tile)] bg-sky" aria-hidden>
+          <PersonnageIle apparence={apparence} equipement={equipement} energie={energie} />
+        </svg>
+        <div className="min-w-0 flex-1">
+          <p className="text-kid font-black">Mon personnage</p>
+          {niveau ? <p className="text-kid-xs font-bold text-ink-2">{niveau}</p> : null}
+          <p className="mt-1 text-kid-xs font-black">⚡ Énergie {energie} %</p>
+          <div className="mt-1 h-3 overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full" style={{ width: `${energie}%`, background: couleur }} />
+          </div>
+          {energie <= 60 ? <p className="mt-1 text-kid-xs font-bold leading-tight text-ink-2">Il bâille : une leçon le recharge.</p> : null}
+        </div>
+      </div>
+
+      <p className="mt-3 text-kid-sm font-black">Mes pouvoirs</p>
+      <div className="mt-1 grid gap-1.5">
+        {POUVOIRS.map((p) => {
+          const r = rangs[p.cle];
+          const manque = manquePourRangSuivant(validees[p.cle]);
+          return (
+            <div key={p.cle} className="flex items-center justify-between gap-2 rounded-[var(--radius-tile)] border-2 px-3 py-1.5" style={{ borderColor: r ? p.couleur : 'var(--color-line)' }}>
+              <div className="min-w-0">
+                <p className="text-kid-xs font-black" style={{ color: r ? p.couleur : undefined }}>{r ? '★'.repeat(r) : '☆'} {p.nom}</p>
+                <p className="text-kid-xs font-bold leading-tight text-ink-2">{r ? 'Pour ' + p.fait : 'Avec : ' + p.matieres}</p>
+              </div>
+              <p className="shrink-0 text-right text-kid-xs font-bold leading-tight text-ink-2">
+                {NOMS_DE_RANG[r]}
+                {manque ? <span className="block">encore {manque}</span> : null}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-3 text-kid-sm font-black">Ce que je porte</p>
+      <p className="text-kid-xs font-bold text-ink-2">{objets.length ? objets.map((o) => o!.nom).join(' · ') : 'Rien encore : tes leçons te donnent des objets.'}</p>
+
+      <div className="mt-auto flex gap-2 pt-3">
+        <Bouton onClick={onFermer}>Retour à l’île</Bouton>
+        {onPage ? <Bouton principal onClick={onPage}>Ma page personnage</Bouton> : null}
+      </div>
+    </div>
+  );
+}
