@@ -1,0 +1,104 @@
+{
+  "title": "Money 1: the words of the market",
+  "lesson": "Money 1: the words of the market",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "Four small words, each shown on the stall before it is said.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "At the market, every item has a price.",
+      "scene": {
+        "scene": "etal",
+        "objets": [
+          [
+            "pen",
+            "200"
+          ],
+          [
+            "book",
+            "500"
+          ],
+          [
+            "ruler",
+            "200"
+          ]
+        ]
+      },
+      "keywords": [
+        "ITEM",
+        "PRICE"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "The bill is the total we pay for all the items.",
+      "scene": {
+        "scene": "etal",
+        "objets": [
+          [
+            "pen",
+            "200"
+          ],
+          [
+            "book",
+            "500"
+          ],
+          [
+            "ruler",
+            "200"
+          ]
+        ],
+        "total": true
+      },
+      "keywords": [
+        "BILL"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 3,
+      "vo_line": "The amount is the money we give to the seller.",
+      "scene": {
+        "scene": "cartes",
+        "cartes": [
+          [
+            "amount",
+            "money we give"
+          ]
+        ]
+      },
+      "keywords": [
+        "AMOUNT"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 4,
+      "vo_line": "The change, or balance, is the money we get back.",
+      "scene": {
+        "scene": "cartes",
+        "cartes": [
+          [
+            "amount",
+            "money we give"
+          ],
+          [
+            "change",
+            "money we get back"
+          ]
+        ],
+        "deja": 1
+      },
+      "keywords": [
+        "CHANGE"
+      ],
+      "niba": "fete"
+    }
+  ]
+}

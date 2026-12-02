@@ -1,0 +1,104 @@
+{
+  "title": "Money 4: a bill of many items",
+  "lesson": "Money 4: a bill of many items",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "One price at a time, then the same price many times.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "A bill of many items: we add the prices one by one.",
+      "scene": {
+        "scene": "etal",
+        "objets": [
+          [
+            "pencil",
+            "200"
+          ],
+          [
+            "sweet",
+            "50"
+          ],
+          [
+            "pen",
+            "200"
+          ],
+          [
+            "eraser",
+            "100"
+          ]
+        ]
+      },
+      "keywords": [
+        "ONE BY ONE"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "First, 200 plus 50 makes 250.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "200",
+        "bas": "50",
+        "somme": true,
+        "vite": true,
+        "unite": "frs"
+      },
+      "keywords": [
+        "250"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 3,
+      "vo_line": "Then 250 plus 200 makes 450.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "250",
+        "bas": "200",
+        "somme": true,
+        "vite": true,
+        "unite": "frs"
+      },
+      "keywords": [
+        "450"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 4,
+      "vo_line": "Last, 450 plus 100 makes 550. The bill is 550 francs.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "450",
+        "bas": "100",
+        "somme": true,
+        "vite": true,
+        "unite": "frs"
+      },
+      "keywords": [
+        "BILL: 550"
+      ],
+      "niba": "fete"
+    },
+    {
+      "n": 5,
+      "vo_line": "Three pens at 200 francs: 3 times 200 makes 600.",
+      "scene": {
+        "scene": "fois",
+        "n": 3,
+        "prix": "200",
+        "objet": "pen"
+      },
+      "keywords": [
+        "3 × 200"
+      ],
+      "niba": "fete"
+    }
+  ]
+}

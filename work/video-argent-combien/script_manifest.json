@@ -1,0 +1,89 @@
+{
+  "title": "Money 6: how many can I buy?",
+  "lesson": "Money 6: how many can I buy?",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "Count by the price until you reach your money: each jump is one item.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "With 1000 francs, how many rulers at 200 francs can I buy?",
+      "scene": {
+        "scene": "compter",
+        "argent": "1000",
+        "prix": "200",
+        "objet": "ruler"
+      },
+      "keywords": [
+        "HOW MANY?"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "Count by the price: 200, 400, 600, 800, 1000.",
+      "scene": {
+        "scene": "compter",
+        "argent": "1000",
+        "prix": "200",
+        "objet": "ruler",
+        "etape": 1
+      },
+      "keywords": [
+        "COUNT BY 200"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 3,
+      "vo_line": "We counted 5 times. I can buy 5 rulers.",
+      "scene": {
+        "scene": "compter",
+        "argent": "1000",
+        "prix": "200",
+        "objet": "ruler",
+        "etape": 2
+      },
+      "keywords": [
+        "5 RULERS"
+      ],
+      "niba": "fete"
+    },
+    {
+      "n": 4,
+      "vo_line": "Counting by the price is a division: 1000 divided by 200 is 5.",
+      "scene": {
+        "scene": "formule",
+        "calc": [
+          "1000",
+          "÷",
+          "200"
+        ]
+      },
+      "keywords": [
+        "DIVISION"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 5,
+      "vo_line": "And 1000 divided by 100 is 10.",
+      "scene": {
+        "scene": "formule",
+        "calc": [
+          "1000",
+          "÷",
+          "100"
+        ]
+      },
+      "keywords": [
+        "1000 ÷ 100"
+      ],
+      "niba": "fete"
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "title": "Money 7: reading a price list",
+  "lesson": "Money 7: reading a price list",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "Biggest, smallest, in order, and how much more: four ways to read one list.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "A price list shows each item and its price.",
+      "scene": {
+        "scene": "liste",
+        "lignes": [
+          [
+            "juice",
+            "650"
+          ],
+          [
+            "chair",
+            "5300"
+          ],
+          [
+            "pencil",
+            "200"
+          ],
+          [
+            "orange",
+            "100"
+          ],
+          [
+            "bucket",
+            "1050"
+          ],
+          [
+            "book",
+            "500"
+          ]
+        ]
+      },
+      "keywords": [
+        "PRICE LIST"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "The biggest price is the most expensive: the chair, 5300 francs.",
+      "scene": {
+        "scene": "liste",
+        "lignes": [
+          [
+            "juice",
+            "650"
+          ],
+          [
+            "chair",
+            "5300"
+          ],
+          [
+            "pencil",
+            "200"
+          ],
+          [
+            "orange",
+            "100"
+          ],
+          [
+            "bucket",
+            "1050"
+          ],
+          [
+            "book",
+            "500"
+          ]
+        ],
+        "marques": [
+          "cher"
+        ]
+      },
+      "keywords": [
+        "MOST EXPENSIVE"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 3,
+      "vo_line": "The smallest price is the cheapest: the orange, 100 francs.",
+      "scene": {
+        "scene": "liste",
+        "lignes": [
+          [
+            "juice",
+            "650"
+          ],
+          [
+            "chair",
+            "5300"
+          ],
+          [
+            "pencil",
+            "200"
+          ],
+          [
+            "orange",
+            "100"
+          ],
+          [
+            "bucket",
+            "1050"
+          ],
+          [
+            "book",
+            "500"
+          ]
+        ],
+        "marques": [
+          "cher",
+          "pascher"
+        ]
+      },
+      "keywords": [
+        "CHEAPEST"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 4,
+      "vo_line": "Ascending order goes from the smallest price to the biggest.",
+      "scene": {
+        "scene": "liste",
+        "lignes": [
+          [
+            "juice",
+            "650"
+          ],
+          [
+            "chair",
+            "5300"
+          ],
+          [
+            "pencil",
+            "200"
+          ],
+          [
+            "orange",
+            "100"
+          ],
+          [
+            "bucket",
+            "1050"
+          ],
+          [
+            "book",
+            "500"
+          ]
+        ],
+        "mode": "ordre"
+      },
+      "keywords": [
+        "ASCENDING"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 5,
+      "vo_line": "How much more is the bucket than the juice? 1050 minus 650.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "1050",
+        "bas": "650",
+        "op": "−",
+        "etiquettes": [
+          "bucket",
+          "juice"
+        ]
+      },
+      "keywords": [
+        "HOW MUCH MORE?"
+      ],
+      "niba": "encourage"
+    },
+    {
+      "n": 6,
+      "vo_line": "1050 minus 650 leaves 400. The bucket costs 400 francs more.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "1050",
+        "bas": "650",
+        "op": "−",
+        "somme": true,
+        "suivre": true,
+        "vite": true,
+        "etiquettes": [
+          "bucket",
+          "juice"
+        ],
+        "unite": "frs"
+      },
+      "keywords": [
+        "400 MORE"
+      ],
+      "niba": "fete"
+    }
+  ]
+}

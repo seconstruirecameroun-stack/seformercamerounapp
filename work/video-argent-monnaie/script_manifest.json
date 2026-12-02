@@ -1,0 +1,106 @@
+{
+  "title": "Money 5: the change",
+  "lesson": "Money 5: the change",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "The change is a taking away, and it is always smaller than the money given.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "The change is the amount minus the bill.",
+      "scene": {
+        "scene": "formule",
+        "jetons": [
+          "change",
+          "=",
+          "amount",
+          "−",
+          "bill"
+        ],
+        "taille": 56
+      },
+      "keywords": [
+        "CHANGE"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "You give 1000 francs. The bill is 550 francs.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "1000",
+        "bas": "550",
+        "op": "−",
+        "etiquettes": [
+          "amount",
+          "bill"
+        ]
+      },
+      "keywords": [
+        "1000 − 550"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 3,
+      "vo_line": "Take away from the right: 1000 minus 550 leaves 450.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "1000",
+        "bas": "550",
+        "op": "−",
+        "somme": true,
+        "suivre": true,
+        "vite": true,
+        "etiquettes": [
+          "amount",
+          "bill"
+        ],
+        "unite": "frs"
+      },
+      "keywords": [
+        "450"
+      ],
+      "niba": "fete"
+    },
+    {
+      "n": 4,
+      "vo_line": "Check: 450 is smaller than 1000. Good change!",
+      "scene": {
+        "scene": "formule",
+        "jetons": [
+          "450",
+          "<",
+          "1000"
+        ],
+        "ok": true
+      },
+      "keywords": [
+        "CHECK"
+      ],
+      "niba": "fete"
+    },
+    {
+      "n": 5,
+      "vo_line": "If your change is bigger than your money, you added. Take away!",
+      "scene": {
+        "scene": "formule",
+        "jetons": [
+          "1550",
+          ">",
+          "1000"
+        ],
+        "faux": true
+      },
+      "keywords": [
+        "TAKE AWAY"
+      ],
+      "niba": "manque"
+    }
+  ]
+}

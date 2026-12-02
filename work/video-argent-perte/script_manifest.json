@@ -1,0 +1,85 @@
+{
+  "title": "Money 9: gain or loss?",
+  "lesson": "Money 9: gain or loss?",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "Compare the two prices first: the taller one tells gain or loss.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "A bag was bought for 9000 francs and sold for 8525.",
+      "scene": {
+        "scene": "prix2",
+        "cp": "9000",
+        "sp": "8525",
+        "objet": "a bag"
+      },
+      "keywords": [
+        "CP AND SP"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "The cost price is bigger: it is a loss.",
+      "scene": {
+        "scene": "prix2",
+        "cp": "9000",
+        "sp": "8525",
+        "objet": "a bag",
+        "verdict": true
+      },
+      "keywords": [
+        "LOSS"
+      ],
+      "niba": "manque"
+    },
+    {
+      "n": 3,
+      "vo_line": "Loss is cost price minus selling price: 9000 minus 8525 is 475.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "9000",
+        "bas": "8525",
+        "op": "−",
+        "somme": true,
+        "suivre": true,
+        "vite": true,
+        "etiquettes": [
+          "CP",
+          "SP"
+        ],
+        "unite": "frs"
+      },
+      "keywords": [
+        "LOSS = CP − SP"
+      ],
+      "niba": "encourage"
+    },
+    {
+      "n": 4,
+      "vo_line": "Gain or loss? Compare the two prices first.",
+      "scene": {
+        "scene": "cartes",
+        "cartes": [
+          [
+            "SP bigger",
+            "gain"
+          ],
+          [
+            "CP bigger",
+            "loss"
+          ]
+        ]
+      },
+      "keywords": [
+        "COMPARE FIRST"
+      ],
+      "niba": "fete"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "title": "Money 3: adding two prices",
+  "lesson": "Money 3: adding two prices",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "Column by column from the right, and a carry when a column makes ten.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "Start with the units: 200 plus 500 makes 700.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "200",
+        "bas": "500",
+        "somme": true,
+        "suivre": true
+      },
+      "keywords": [
+        "700"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "Now 275 plus 150. Units: 5 plus 0 makes 5.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "275",
+        "bas": "150",
+        "somme": true,
+        "suivre": true,
+        "jusqua": 1,
+        "pas": 1.0
+      },
+      "keywords": [
+        "UNITS"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 3,
+      "vo_line": "Tens: 7 plus 5 makes 12. Write 2, carry 1.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "275",
+        "bas": "150",
+        "somme": true,
+        "suivre": true,
+        "depuis": 1,
+        "jusqua": 2,
+        "pas": 1.0
+      },
+      "keywords": [
+        "CARRY 1"
+      ],
+      "niba": "encourage"
+    },
+    {
+      "n": 4,
+      "vo_line": "Hundreds: 1 plus 2 plus 1 makes 4. So 275 plus 150 is 425.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "275",
+        "bas": "150",
+        "somme": true,
+        "suivre": true,
+        "depuis": 2,
+        "pas": 1.0
+      },
+      "keywords": [
+        "425"
+      ],
+      "niba": "fete"
+    }
+  ]
+}

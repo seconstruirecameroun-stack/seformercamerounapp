@@ -1,0 +1,79 @@
+{
+  "title": "Money 8: cost price, selling price and gain",
+  "lesson": "Money 8: cost price, selling price and gain",
+  "registre": "nombres et figures",
+  "style": "Fredoka et figures dessinées sur fond pastel, composé",
+  "aspect_ratio": "16:9",
+  "language": "en",
+  "narrator": "voix anglaise — la voix suit la langue de la leçon",
+  "mascotte": "Niba",
+  "through_line": "Two prices side by side: when the selling price is taller, the seller gains.",
+  "blocks": [
+    {
+      "n": 1,
+      "vo_line": "The cost price is what the seller paid for the radio.",
+      "scene": {
+        "scene": "prix2",
+        "cp": "3500",
+        "sp": "4000",
+        "objet": "a radio",
+        "montrer_sp": false
+      },
+      "keywords": [
+        "COST PRICE"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 2,
+      "vo_line": "The selling price is what the buyer pays him.",
+      "scene": {
+        "scene": "prix2",
+        "cp": "3500",
+        "sp": "4000",
+        "objet": "a radio"
+      },
+      "keywords": [
+        "SELLING PRICE"
+      ],
+      "niba": "content"
+    },
+    {
+      "n": 3,
+      "vo_line": "Here the selling price is bigger: there is a gain.",
+      "scene": {
+        "scene": "prix2",
+        "cp": "3500",
+        "sp": "4000",
+        "objet": "a radio",
+        "verdict": true
+      },
+      "keywords": [
+        "GAIN"
+      ],
+      "niba": "fete"
+    },
+    {
+      "n": 4,
+      "vo_line": "Gain is selling price minus cost price: 4000 minus 3500 is 500.",
+      "scene": {
+        "scene": "colonnes",
+        "haut": "4000",
+        "bas": "3500",
+        "op": "−",
+        "somme": true,
+        "suivre": true,
+        "vite": true,
+        "etiquettes": [
+          "SP",
+          "CP"
+        ],
+        "unite": "frs"
+      },
+      "keywords": [
+        "GAIN = SP − CP"
+      ],
+      "niba": "fete"
+    }
+  ]
+}
