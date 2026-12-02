@@ -25,7 +25,7 @@ ENFANT = 'KLEIN'
 
 # (partie, langue)
 PARTIES = [
-    ('klein-dec02-1-maths.py', 'en'),
+    ('klein-dec02-2-argent.py', 'en'),
 ]
 
 # Le cahier ne date pas ces leçons : la date ne sert qu-à l-ordre.
