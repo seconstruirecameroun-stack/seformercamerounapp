@@ -36,6 +36,7 @@ import type { Palier } from '../../lib/paliers';
 import ItemPlayer from '../../components/items/ItemPlayer';
 import type { Reponse } from '../../components/items/ItemPlayer';
 import Illustration from '../../components/Illustration';
+import { montrerImageDeLaNotion } from '../../lib/imageDeLaQuestion';
 import { urlFilm } from '../../lib/image';
 import Fiches from './Fiches';
 import Popup from '../../components/Popup';
@@ -1192,7 +1193,10 @@ function Etape({
             verrouille={verrouille}
             rang={rang}
             visuel={
-              question.notion.illustration ? (
+              /* L'image de la notion donnait souvent la réponse : on la
+                 garde pour après la réponse, sauf si la question en parle. */
+              question.notion.illustration &&
+              montrerImageDeLaNotion(question.item.payload, verrouille) ? (
                 <Illustration
                   cle={question.notion.illustration}
                   forme="objet"
