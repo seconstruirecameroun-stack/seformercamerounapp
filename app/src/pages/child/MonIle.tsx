@@ -8,6 +8,8 @@ import { jourUTC, usePersonnage } from '../../components/avatar/personnage';
 import { ErrorNote, Loading } from '../../components/ui';
 import Ile from '../../components/ile/Ile';
 import { LeconAFinir } from '../../components/ile/DialoguesIle';
+import MesVideos from '../../components/ile/MesVideos';
+import { videosDe } from '../../lib/videosDePause';
 import {
   CARTE,
   ILE_ARRIVEE,
@@ -109,6 +111,16 @@ export default function MonIle() {
           )
         ).map((r) => r.created_at),
       ),
+  });
+
+  const enfant = useQuery({
+    queryKey: ['enfant-prenom', childId],
+    enabled: Boolean(childId),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('children').select('first_name').eq('id', childId!).single();
+      if (error) throw error;
+      return data as { first_name: string };
+    },
   });
 
   const [garde, setGardeBrut] = useState<IleGardee>(() => lireGardee(childId ?? '', jour));
@@ -279,6 +291,8 @@ export default function MonIle() {
           </button>
         </section>
       ) : null}
+
+      <MesVideos videos={videosDe(enfant.data?.first_name)} peutRegarder={peutJouer} min={min} sec={sec} />
     </main>
   );
 }
