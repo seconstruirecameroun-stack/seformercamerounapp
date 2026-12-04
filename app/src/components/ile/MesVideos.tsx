@@ -18,10 +18,15 @@ export default function MesVideos({
   sec: string;
 }) {
   const [enCours, setEnCours] = useState<VideoDePause | null>(null);
+  /** La vidéo a été coupée par la fin du ticket : on le lui dit, sans détour. */
+  const [coupee, setCoupee] = useState(false);
 
   useEffect(() => {
-    if (!peutRegarder) setEnCours(null);
-  }, [peutRegarder]);
+    if (!peutRegarder && enCours) {
+      setEnCours(null);
+      setCoupee(true);
+    }
+  }, [peutRegarder, enCours]);
 
   if (videos.length === 0) return null;
 
@@ -46,11 +51,30 @@ export default function MesVideos({
               }
             >
               <img src={vignetteDe(v.id)} alt="" width={320} height={180} loading="lazy" className="aspect-video w-full object-cover" />
-              <span className="block px-2 py-1 text-kid-xs leading-tight font-bold">{v.titre}</span>
+              <span className="block px-2 pt-1 text-kid-xs leading-tight font-bold">{v.titre}</span>
+              <span className="block px-2 pb-1 text-[11px] font-bold text-ink-2 tabular-nums">⏱ {v.duree}</span>
             </button>
           </li>
         ))}
       </ul>
+
+      {coupee ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/80 p-4" role="dialog" aria-label="Ticket fini">
+          <div className="max-w-xs rounded-[var(--radius-card)] bg-white-warm p-5 text-center shadow-[var(--shadow-card)]">
+            <p className="text-kid-lg font-black">⏰ Ton ticket est fini !</p>
+            <p className="mt-1 text-kid-sm font-bold text-ink-2">
+              La vidéo s’arrête là. Travaille une leçon pour gagner un nouveau ticket.
+            </p>
+            <button
+              type="button"
+              onClick={() => setCoupee(false)}
+              className="mt-3 min-h-[48px] w-full rounded-full bg-clay px-4 text-kid-sm font-black text-white-warm"
+            >
+              D’accord
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {enCours && peutRegarder ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-ink/80 p-3" role="dialog" aria-label={enCours.titre}>

@@ -5,36 +5,37 @@
  * voit que cette liste. Chaque vidéo se regarde avec le ticket de l'île —
  * le même compteur que le jeu — et s'arrête quand le ticket est fini.
  *
- * Choix de départ (décembre 2026), EN FRANÇAIS, à revoir par le parent :
- *   KLEIN (CE1) : Roblox chez Furious Jumper — défis, vitesse, construction.
- *                 Écartées : horreur, « ragdoll », braquages, GTA, tragédies.
- *   BRAYNE (CM1) : Minecraft, constructions et débuts de survie (B21,
- *                 Capitaine Kirk, zOnex, Verlico, Maizen FR, Minsqa, Laylo,
- *                 Tobefoxy). Écartés : longs films hardcore de plusieurs heures.
+ * Choix de départ (décembre 2026), EN FRANÇAIS et de 10 MINUTES AU PLUS,
+ * à revoir par le parent :
+ *   KLEIN (CE1) : Roblox — obbys, tycoons et défis (Furious Jumper, Maizen,
+ *                 Frite, Mikey et JJ, Maeva Games). Écartées : horreur,
+ *                 « ragdoll », braquages, GTA.
+ *   BRAYNE (CM1) : Minecraft — astuces, redstone, constructions (Minsqa,
+ *                 Laylo, TakinoMKW, DouarMC, Vindi, Podzob).
  * Toutes ont été vérifiées comme intégrables (oEmbed YouTube).
  */
-export type VideoDePause = { id: string; titre: string; chaine: string };
+export type VideoDePause = { id: string; titre: string; chaine: string; duree: string };
 
 const ROBLOX: VideoDePause[] = [
-  { id: '4_J513O4uJY', titre: 'Détruire une montagne pour construire une autoroute', chaine: 'Furious Jumper' },
-  { id: '7n7ihg1K5cU', titre: 'Chaque seconde, +1 de puissance de saut', chaine: 'Furious Jumper' },
-  { id: 'J1oFmoFNLBM', titre: 'Aller à 925 817 694 km/h dans Roblox', chaine: 'Furious Jumper' },
-  { id: 'mKr68tQ2uoU', titre: '100 kilomètres sur la rivière dans Roblox', chaine: 'Furious Jumper' },
-  { id: '_hr6id37MCQ', titre: 'La vie d’une pomme de terre dans Roblox', chaine: 'Furious Jumper' },
-  { id: 'djp1-HJOOEQ', titre: 'Manger l’énorme tas de glace dans Roblox', chaine: 'Furious Jumper' },
-  { id: 'Dx0PrTnYSBw', titre: 'Je suis devenu le chef de ce monde', chaine: 'Furious Jumper' },
-  { id: 'v2cuzzXiyRM', titre: 'La plus grande famille de Roblox', chaine: 'Furious Jumper' },
+  { id: 'MFVw5BqHRms', titre: 'Petit contre géant : l’école Obby', chaine: 'Furious Jumper', duree: '7:27' },
+  { id: 'S7g3oP6Zyj8', titre: 'J’ai ouvert la meilleure pizzeria', chaine: 'Maizen', duree: '9:15' },
+  { id: '2h10sd6-x04', titre: 'Échapper au virus', chaine: 'Maizen', duree: '7:31' },
+  { id: 'ssrnF1cKJFc', titre: 'Échapper à la babysitter', chaine: 'Maizen', duree: '9:08' },
+  { id: 'w9YNklCqmOQ', titre: 'JJ et Mikey : l’évasion du clavier', chaine: 'Mikey et JJ', duree: '6:16' },
+  { id: 'AZiLWM-UC6g', titre: 'Le bowling le plus fou du monde', chaine: 'Frite', duree: '9:11' },
+  { id: '6_FdAZAd6Yo', titre: 'Les secrets de l’hôpital pour animaux', chaine: 'Frite', duree: '8:03' },
+  { id: 'wLGmH2i6iw8', titre: 'Sonic : s’évader de la prison', chaine: 'Maeva Games', duree: '9:35' },
 ];
 
 const MINECRAFT: VideoDePause[] = [
-  { id: '9SndfAfvLgI', titre: 'Construire comme un pro en 10 minutes', chaine: 'B21' },
-  { id: '-ptEK7UMHXo', titre: '10 astuces de construction', chaine: 'Capitaine Kirk' },
-  { id: 'P372oUwyVfA', titre: '35 idées de construction pour ta survie', chaine: 'Tobefoxy' },
-  { id: '-51su4qwxK4', titre: '10 usines à faire en début de survie', chaine: 'Minsqa' },
-  { id: 'F6OBgDM-KcU', titre: 'Noob contre pro : le bunker secret', chaine: 'Maizen' },
-  { id: 'H4PIAyCo678', titre: 'J’ai construit le paradis', chaine: 'Laylo' },
-  { id: 'PvoBKzMKhgc', titre: 'Une île tropicale en survie', chaine: 'zOnex' },
-  { id: '3fTyBISe-cA', titre: 'Un village grec en survie', chaine: 'Verlico' },
+  { id: 'nhrs5vQ8OZo', titre: '5 façons rapides de trouver des diamants', chaine: 'Podzob', duree: '3:40' },
+  { id: 'iKmYE2QT7Sk', titre: 'Construire une maison de villageois', chaine: 'TakinoMKW', duree: '4:45' },
+  { id: 'H9zY_xj530E', titre: 'Enfin comprendre la redstone', chaine: 'DouarMC', duree: '5:53' },
+  { id: 'Wqt5VhamSFo', titre: '7 usines pour bien débuter', chaine: 'Minsqa', duree: '6:12' },
+  { id: '6Nfbfs9bPp8', titre: '40 astuces de pro', chaine: 'Minsqa', duree: '7:44' },
+  { id: 'zaGOGhIACVk', titre: '6 systèmes de redstone très simples', chaine: 'Minsqa', duree: '8:10' },
+  { id: 'CzYj8TN_sss', titre: 'Tout savoir sur les villageois', chaine: 'Laylo', duree: '8:13' },
+  { id: 'EgZpCQQft78', titre: 'Construire une machine volante', chaine: 'Vindi', duree: '8:43' },
 ];
 
 /** La liste de l'enfant, d'après son prénom. Un prénom inconnu n'a rien. */
