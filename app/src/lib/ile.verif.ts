@@ -208,7 +208,8 @@ const choix = leconsAFinir(
   'batisseur',
 );
 ok('novembre d’abord, et le plus près du but', choix.map((l) => l.id).join() === 'nov-manche,nov-debut,octobre-presque');
-ok('la manche restante se dit', cheminDeValidation(L({ etapeTerminee: true, seriesTenues: 1 })).some((e) => e.includes('1 série sans faute')));
+ok('la manche restante se dit', cheminDeValidation(L({ etapeTerminee: true, seriesTenues: 0 })).some((e) => e.includes('2 séries sans faute')));
+ok('la série déjà gagnée se dit', (() => { const c = cheminDeValidation(L({ etapeTerminee: true, seriesTenues: 1 })); return c.some((e) => e.includes('déjà gagné 1 série sur 2')) && c.some((e) => e.includes('série 2, la dernière')); })());
 ok('l’étape en cours se dit', cheminDeValidation(L({ etape: 2, etapeFaites: 1, etapeTotal: 4 })).some((e) => e.includes('Étape 2 (Entraînement) : encore 3 notions')));
 ok('une validation perdue se dit', cheminDeValidation(L({ validationPerdue: true })).some((e) => e.includes('ratée')));
 

@@ -663,6 +663,20 @@ export function duMoisEnPriorite(l: { date: string | null }, mois = MOIS_EN_PRIO
 export function cheminDeValidation(l: LeconAGuider): string[] {
   const series = l.seriesTotal > 0 ? ` : ${l.seriesTotal - l.seriesTenues} série${l.seriesTotal - l.seriesTenues > 1 ? 's' : ''} sans faute à réussir` : '';
   if (l.validationPerdue) return ['Ouvre la leçon.', 'Une question a été ratée depuis ta validation.', 'Refais la manche' + (series || ' sans faute') + '.'];
+  // Une série déjà gagnée se dit, sinon l'enfant croit qu'on lui redemande
+  // ce qu'il a déjà fait : BRAYNE voyait la même leçon revenir après avoir
+  // gagné la série 1, sans savoir qu'il lui restait la série 2.
+  if (l.etapeTerminee && l.seriesTotal > 1 && l.seriesTenues > 0) {
+    const restent = l.seriesTotal - l.seriesTenues;
+    return [
+      'Ouvre la leçon.',
+      `Tu as déjà gagné ${l.seriesTenues} série${l.seriesTenues > 1 ? 's' : ''} sur ${l.seriesTotal} ✓ Elle${l.seriesTenues > 1 ? 's' : ''} reste${l.seriesTenues > 1 ? 'nt' : ''} gagnée${l.seriesTenues > 1 ? 's' : ''}.`,
+      restent === 1
+        ? `Il te reste la série ${l.seriesTenues + 1}, la dernière : de NOUVELLES questions, sans aucune faute.`
+        : `Il te reste ${restent} séries : de NOUVELLES questions, sans aucune faute.`,
+      restent === 1 ? 'Gagne-la et la leçon est validée !' : 'Gagne-les toutes et la leçon est validée !',
+    ];
+  }
   if (l.etapeTerminee) return ['Ouvre la leçon.', 'Tes étapes sont finies, bravo !', 'Il te reste la manche' + (series || ' sans faute') + '.'];
   const reste = Math.max(0, l.etapeTotal - l.etapeFaites);
   const nom = NOMS_D_ETAPE[l.etape - 1] ?? '';
