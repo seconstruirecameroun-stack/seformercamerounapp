@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import {
   decouperEnSeries,
   lireValidation,
+  tempsEcoule,
   type MancheRow,
   type Naissances,
 } from './manche';
@@ -597,7 +598,9 @@ export async function chargerRapports(
 
     for (const [lecon, notions] of parLecon) {
       const siennes = new Set(notions.map((n) => n.id));
+      // Un chrono expiré ne casse pas la validation (voir tempsEcoule).
       const reponses = essais
+        .filter((e) => !tempsEcoule(e.answer))
         .map((e) => ({
           notion_id: notionDeItem.get(e.item_id) ?? '',
           correct: e.correct,

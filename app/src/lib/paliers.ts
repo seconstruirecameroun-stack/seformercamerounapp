@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import {
   decouperEnSeries,
   lireValidation,
+  tempsEcoule,
   type Naissances,
   meilleurJustes as meilleurDesManches,
   questionsDeLaManche,
@@ -381,19 +382,24 @@ export async function construireSeance(childId: string, lessonId: string): Promi
   if (idsItems.length === 0) return null;
 
   const [essaisRes, manchesRes] = await Promise.all([
-    toutLire<{ item_id: string; correct: boolean; created_at: string }>((de, a) =>
+    toutLire<{ item_id: string; correct: boolean; created_at: string; answer: unknown }>((de, a) =>
       supabase
         .from('attempts')
-        .select('item_id, correct, created_at')
+        .select('item_id, correct, created_at, answer')
         .eq('child_id', childId)
         .in('item_id', idsItems)
         .order('created_at')
         .order('id')
         .range(de, a),
     ).then((data) => ({ data, error: null })),
+    // `notions` est indispensable : sans elle, une série gagnée se lisait
+    // comme une manche d'avant le découpage, donc comme TOUTE la leçon. La
+    // page disait « Leçon terminée » après la série 1 et ne proposait jamais
+    // la série 2, pendant que l'île, qui lit `notions`, gardait la leçon non
+    // validée et son nuage. BRAYNE a tourné en rond ainsi sur la traite.
     supabase
       .from('manches')
-      .select('lesson_id, questions, justes, reussie, notions_ratees, created_at')
+      .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
       .eq('child_id', childId)
       .eq('lesson_id', lessonId)
       .order('created_at', { ascending: false }),
@@ -410,7 +416,10 @@ export async function construireSeance(childId: string, lessonId: string): Promi
 
   const notionDeItem = new Map<string, string>();
   for (const n of notions) for (const i of n.items) notionDeItem.set(i.id, n.id);
+  // Un chrono expiré n'est pas une faute de savoir : il ne casse pas la
+  // validation (voir tempsEcoule).
   const reponses = essais
+    .filter((e) => !tempsEcoule(e.answer))
     .map((e) => ({
       notion_id: notionDeItem.get(e.item_id) ?? '',
       correct: e.correct,

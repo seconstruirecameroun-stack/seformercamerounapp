@@ -345,6 +345,20 @@ export type MancheRow = {
 export type Reponse = { notion_id: string; correct: boolean; created_at: string };
 
 /**
+ * Le chrono du Défi est arrivé au bout sans réponse.
+ *
+ * Ce n'est pas une faute de savoir, et elle ne doit pas casser une série
+ * gagnée : une page restée ouverte pendant que l'enfant fait autre chose
+ * faisait tomber la validation, donc le pouvoir, donc les zones de l'île.
+ * BRAYNE a perdu ainsi deux fois la série 1 de la traite sans s'être
+ * trompé. La question revient tout de même en révision : seule la
+ * validation l'ignore.
+ */
+export function tempsEcoule(answer: unknown): boolean {
+  return Boolean(answer && typeof answer === 'object' && (answer as { expire?: unknown }).expire === true);
+}
+
+/**
  * Les notions encore à reprendre, parmi celles qu'on avait notées fautives.
  *
  * Une notion sort de la liste dès que sa réponse la plus récente, depuis le

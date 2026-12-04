@@ -4,6 +4,7 @@ import { etapeCourante, etapeImage, imageGagnee, reussitesParNiveau } from './pa
 import {
   decouperEnSeries,
   lireValidation,
+  tempsEcoule,
   type Naissances,
   serieParfaite,
   type MancheRow,
@@ -183,10 +184,10 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
     ).then((data) => ({ data, error: null })),
     // Les fautes datées, sans limite elles non plus : ce sont elles qui font
     // perdre une validation, et en manquer une la laisserait affichée à tort.
-    toutLire<{ item_id: string; created_at: string }>((de, a) =>
+    toutLire<{ item_id: string; created_at: string; answer: unknown }>((de, a) =>
       supabase
         .from('attempts')
-        .select('item_id, created_at')
+        .select('item_id, created_at, answer')
         .eq('child_id', childId)
         .eq('correct', false)
         .order('created_at')
@@ -282,7 +283,10 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
     for (const n of avecItems) for (const i of n.items) notionDeItem.set(i.id, n.id);
     const reponsesDeLaLecon = [
       ...(justes.data ?? []).map((r) => ({ ...r, correct: true })),
-      ...(fausses.data ?? []).map((r) => ({ ...r, correct: false })),
+      // Un chrono expiré ne casse pas la validation (voir tempsEcoule).
+      ...(fausses.data ?? [])
+        .filter((r) => !tempsEcoule(r.answer))
+        .map((r) => ({ item_id: r.item_id, created_at: r.created_at, correct: false })),
     ]
       .map((r) => ({
         notion_id: notionDeItem.get(r.item_id) ?? '',
