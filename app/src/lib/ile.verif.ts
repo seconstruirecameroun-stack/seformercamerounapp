@@ -23,6 +23,10 @@ import {
   ENTREES,
   ORDRE_DES_ZONES,
   leconsPourLeRang,
+  leconsAFinir,
+  cheminDeValidation,
+  obstacle,
+  nomAuRang,
   sousLaMer,
   sousLeBrouillard,
   pouvoirQuiManque,
@@ -167,6 +171,48 @@ ok('jamais de temps négatif', secondesRestantes(15, 900) === 0);
 ok('une île gardée intacte se relit', ileGardeeValide({ cases: CARTE, guideVu: true, jour: '2026-11-30', secondesJouees: 5 })?.guideVu === true);
 ok('une île trafiquée est refusée', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 7 ? l.replace('r', 'g') : l)) }) === null);
 ok('une île gardée avec une maison bâtie se relit', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 6 ? '~....~Hgggghg~' : l)) }) !== null);
+
+// Les matières qui ne donnaient rien
+ok('l’ECM explore', pouvoirDeLaMatiere('ECM') === 'explorateur');
+ok('l’éducation morale explore', pouvoirDeLaMatiere('Éducation morale') === 'explorateur');
+ok('les droits humains explorent', pouvoirDeLaMatiere('Droits humains') === 'explorateur');
+ok('les métiers font pousser', pouvoirDeLaMatiere('Métiers') === 'mainVerte');
+ok('l’ICT bâtit', pouvoirDeLaMatiere('ICT') === 'batisseur' && pouvoirDeLaMatiere('TIC') === 'batisseur');
+ok('la technologie bâtit', pouvoirDeLaMatiere('Technologie') === 'batisseur');
+ok('les sciences et technologies restent à la Main verte', pouvoirDeLaMatiere('Sciences et technologies') === 'mainVerte');
+ok('« pratique » n’est pas « TIC »', pouvoirDeLaMatiere('Travaux pratiques') === null);
+
+// Ce qui barre la route
+const parole3 = rangsDe({ parole: 6 });
+ok('le temple ouvert reste derrière la rivière', chemin(casesDeDepart(), parole3, DEPART, { x: 8, y: 4 }) === null);
+ok('la rivière barre la route du temple', obstacle(casesDeDepart(), parole3, DEPART, { x: 8, y: 4 })?.zone === 'village');
+ok('rien ne barre une route ouverte', obstacle(casesDeDepart(), tout, DEPART, { x: 8, y: 4 }) === null);
+ok('la bibliothèque ouverte attend le pont', obstacle(casesDeDepart(), parole3, DEPART, { x: 10, y: 2 })?.zone === 'village');
+ok('avec le pont, la bibliothèque se rejoint par le temple', chemin(casesDeDepart(), rangsDe({ batisseur: 1, parole: 6 }), DEPART, { x: 10, y: 2 }) !== null);
+ok('un rocher n’est pas un pouvoir', obstacle(casesDeDepart(), tout, DEPART, { x: 0, y: 0 }) === null);
+
+// La leçon à finir
+const L = (o: Partial<Parameters<typeof cheminDeValidation>[0]>) => ({
+  id: 'x', title: 't', matiere: 'Mathématiques', date: '2026-10-01', etape: 1, etapeTerminee: false, etapeFaites: 0,
+  etapeTotal: 4, validee: false, validationPerdue: false, seriesTenues: 0, seriesTotal: 2, ...o,
+});
+const choix = leconsAFinir(
+  [
+    L({ id: 'octobre-presque', date: '2026-10-05', etapeTerminee: true }),
+    L({ id: 'nov-debut', date: '2026-11-20', etape: 1 }),
+    L({ id: 'nov-manche', date: '2026-11-10', etapeTerminee: true, etape: 4 }),
+    L({ id: 'nov-validee', date: '2026-11-11', validee: true }),
+    L({ id: 'nov-vide', date: '2026-11-12', etapeTotal: 0 }),
+    L({ id: 'nov-anglais', date: '2026-11-13', matiere: 'English' }),
+  ],
+  'batisseur',
+);
+ok('novembre d’abord, et le plus près du but', choix.map((l) => l.id).join() === 'nov-manche,nov-debut,octobre-presque');
+ok('la manche restante se dit', cheminDeValidation(L({ etapeTerminee: true, seriesTenues: 1 })).some((e) => e.includes('1 série sans faute')));
+ok('l’étape en cours se dit', cheminDeValidation(L({ etape: 2, etapeFaites: 1, etapeTotal: 4 })).some((e) => e.includes('Étape 2 (Entraînement) : encore 3 notions')));
+ok('une validation perdue se dit', cheminDeValidation(L({ validationPerdue: true })).some((e) => e.includes('ratée')));
+
+ok('la Main verte est Forte', nomAuRang('mainVerte', 2) === 'Main verte Forte' && nomAuRang('batisseur', 2) === 'Bâtisseur Fort');
 
 if (ko > 0) throw new Error(ko + ' échec(s)');
 console.log('Île : tout est juste.');

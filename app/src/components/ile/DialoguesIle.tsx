@@ -1,4 +1,15 @@
-import { NOMS_DE_RANG, POUVOIRS, leconsPourLeRang, manquePourRangSuivant, type Pouvoir, type Rangs } from '../../lib/ile';
+import {
+  NOMS_DE_RANG,
+  POUVOIRS,
+  cheminDeValidation,
+  duMoisEnPriorite,
+  leconsPourLeRang,
+  manquePourRangSuivant,
+  nomAuRang,
+  type LeconAGuider,
+  type Pouvoir,
+  type Rangs,
+} from '../../lib/ile';
 import type { Apparence } from '../avatar/apparence';
 import PersonnageIle, { type Equipement } from './PersonnageIle';
 
@@ -28,7 +39,7 @@ export const ETAPES_DU_GUIDE: Array<{ texte: string; cible: 'rien' | 'sable' | '
 
 function Carte({ children }: { children: React.ReactNode }) {
   return (
-    <div className="absolute inset-x-2 bottom-2 z-10 will-change-transform rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-3 shadow-[var(--shadow-card)] [animation:ile-monte_220ms_var(--ease-out-quint)]">
+    <div className="absolute inset-x-2 bottom-2 z-10 max-h-[calc(100%-1rem)] overflow-y-auto will-change-transform rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-3 shadow-[var(--shadow-card)] [animation:ile-monte_220ms_var(--ease-out-quint)]">
       <style>{'@keyframes ile-monte{from{transform:translateY(24px);opacity:0}}'}</style>
       {children}
     </div>
@@ -82,12 +93,50 @@ export function Guide({ etape, onSuivant, onPasser }: { etape: number; onSuivant
   );
 }
 
+/** « 27 novembre » : le jour du cours, comme sur le cahier. */
+export function jourDuCours(date: string | null): string | null {
+  if (!date) return null;
+  const d = new Date(date + 'T00:00:00Z');
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+}
+
+/**
+ * La leçon à finir, nommée, avec ce qu'il y reste à faire étape par étape.
+ * Un cours de novembre porte son étiquette : c'est lui qui passe d'abord.
+ */
+export function LeconAFinir({ lecon }: { lecon: LeconAGuider }) {
+  const jour = jourDuCours(lecon.date);
+  return (
+    <div className="mt-2 rounded-[var(--radius-tile)] border-2 border-gold bg-gold/15 p-2.5">
+      {duMoisEnPriorite(lecon) ? (
+        <p className="inline-block rounded-full bg-clay px-2 py-0.5 text-kid-xs font-black text-white-warm">📅 Cours de novembre : à finir d’abord</p>
+      ) : null}
+      <p className="mt-1 text-kid-sm font-black leading-snug">« {lecon.title} »</p>
+      <p className="text-kid-xs font-bold text-ink-2">
+        {lecon.matiere}
+        {jour ? ` · cours du ${jour}` : ''}
+      </p>
+      <ol className="mt-1.5 grid gap-0.5">
+        {cheminDeValidation(lecon).map((e, i) => (
+          <li key={i} className="flex gap-1.5 text-kid-xs font-bold leading-snug">
+            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-ink text-[0.7rem] font-black text-white-warm">{i + 1}</span>
+            <span>{e}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export function DialoguePouvoir({
   pouvoir,
   validees,
   rang = 1,
   disponible = true,
+  lecons,
+  par,
   onAller,
+  onOuvrir,
   onFermer,
 }: {
   pouvoir: Pouvoir;
@@ -96,29 +145,51 @@ export function DialoguePouvoir({
   rang?: number;
   /** Faux quand aucune leçon de cette matière n'attend : le bouton mènerait nulle part. */
   disponible?: boolean;
+  /** Les leçons à finir pour ce pouvoir, dans l'ordre où les faire. */
+  lecons?: LeconAGuider[];
+  /** La zone fermée qui barre la route, quand l'enfant visait plus loin. */
+  par?: string;
   onAller: () => void;
+  /** Ouvre directement la leçon nommée. */
+  onOuvrir?: (id: string) => void;
   onFermer: () => void;
 }) {
   const p = POUVOIRS.find((x) => x.cle === pouvoir)!;
   const manque = leconsPourLeRang(validees, rang);
   const matiere = p.matieres.split(',')[0];
-  const nom = rang > 1 ? `${p.nom} ${NOMS_DE_RANG[rang]}` : p.nom;
+  const nom = nomAuRang(pouvoir, rang);
+  const premiere = lecons?.[0];
+  const ensuite = (lecons ?? []).slice(1, Math.max(1, manque));
+  const precise = Boolean(premiere && onOuvrir);
   return (
     <Carte>
       <div className="flex items-start gap-3">
         <PortraitGuide />
-        <div>
+        <div className="min-w-0">
           <p className="text-kid-xs font-black" style={{ color: p.couleur }}>{'☆'.repeat(Math.max(1, rang))} {nom}</p>
           <p className="text-kid-sm font-bold leading-snug">
-            Il te faut le pouvoir {nom} !{' '}
-            {disponible
-              ? `Valide ${manque > 1 ? manque + ' leçons' : 'une leçon'} de ${p.matieres.toLowerCase().replace(',', ' ou')} pour l’avoir.`
+            {par ? `Pour aller là, il faut d’abord ouvrir ${par.toLowerCase()}. ` : ''}
+            Il te faut le pouvoir {nom}{' '}!{' '}
+            {disponible || precise
+              ? `Valide ${manque > 1 ? manque + ' leçons' : 'une leçon'} de ${p.matieres.toLowerCase().replace(/, ([^,]*)$/, ' ou $1')}.`
               : `Tu n’as pas encore de leçon de ${matiere.toLowerCase()} à valider : demande à tes parents d’en ajouter une.`}
           </p>
+          {precise ? <p className="mt-0.5 text-kid-xs font-bold text-ink-2">Valider, c’est réussir la manche sans aucune faute.</p> : null}
         </div>
       </div>
+      {precise ? <LeconAFinir lecon={premiere!} /> : null}
+      {precise && ensuite.length ? (
+        <p className="mt-1.5 text-kid-xs font-bold leading-snug text-ink-2">
+          Ensuite : {ensuite.map((l) => `« ${l.title} »`).join(', ')}.
+        </p>
+      ) : null}
       <div className="mt-3 flex gap-2">
-        {disponible ? (
+        {precise ? (
+          <>
+            <Bouton onClick={onFermer}>Plus tard</Bouton>
+            <Bouton principal onClick={() => onOuvrir!(premiere!.id)}>Ouvrir ma leçon ▶</Bouton>
+          </>
+        ) : disponible ? (
           <>
             <Bouton onClick={onFermer}>Plus tard</Bouton>
             <Bouton principal onClick={onAller}>Mes leçons de {matiere}</Bouton>
@@ -148,7 +219,7 @@ export function Fete({
   return (
     <Carte>
       <p className="text-center text-kid-xs font-black" style={{ color: p.couleur }}>{rang > 1 ? '★ Ton pouvoir grandit ★' : '★ Nouveau pouvoir ★'}</p>
-      <p className="text-center text-kid font-black">{rang > 1 ? `${p.nom} ${NOMS_DE_RANG[rang]}` : p.nom} !</p>
+      <p className="text-center text-kid font-black">{nomAuRang(pouvoir, rang)}{' '}!</p>
       <p className="text-center text-kid-sm font-bold text-ink-2">
         {sortDeLaMer ? `Ton île grandit : ${zone.toLowerCase()} sort de la mer !` : `Ta leçon l’a gagné : ${zone.toLowerCase()} s’ouvre.`}
       </p>

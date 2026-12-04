@@ -31,15 +31,23 @@
 export type Pouvoir = 'batisseur' | 'parole' | 'mainVerte' | 'explorateur';
 
 export const POUVOIRS: Array<{ cle: Pouvoir; nom: string; matieres: string; fait: string; couleur: string }> = [
-  { cle: 'batisseur', nom: 'Bâtisseur', matieres: 'Maths', fait: 'bâtir des ponts et des maisons', couleur: '#f59e0b' },
+  { cle: 'batisseur', nom: 'Bâtisseur', matieres: 'Maths, informatique', fait: 'bâtir des ponts et des maisons', couleur: '#f59e0b' },
   { cle: 'parole', nom: 'Parole magique', matieres: 'Français, anglais', fait: 'ouvrir les portes à mots et parler aux habitants', couleur: '#8b5cf6' },
-  { cle: 'mainVerte', nom: 'Main verte', matieres: 'Sciences, agropastoral', fait: 'ouvrir les fourrés et faire pousser les champs', couleur: '#16a34a' },
-  { cle: 'explorateur', nom: 'Explorateur', matieres: 'Histoire, géographie', fait: 'lever le brouillard sur la carte', couleur: '#0ea5e9' },
+  { cle: 'mainVerte', nom: 'Main verte', matieres: 'Sciences, agropastoral, métiers', fait: 'ouvrir les fourrés et faire pousser les champs', couleur: '#16a34a' },
+  { cle: 'explorateur', nom: 'Explorateur', matieres: 'Histoire, géographie, éducation civique', fait: 'lever le brouillard sur la carte', couleur: '#0ea5e9' },
 ];
 
 /** Leçons validées qu'il faut pour chaque rang : 1 ouvre, 3 renforce, 6 fait maître. */
 export const SEUILS_DE_RANG = [1, 3, 6];
 export const NOMS_DE_RANG = ['Pas encore', 'Apprenti', 'Fort', 'Maître'];
+
+/** « Main verte Forte », « Bâtisseur Fort » : le nom du pouvoir à un rang, accordé. */
+export function nomAuRang(pouvoir: Pouvoir, rang: number): string {
+  const p = POUVOIRS.find((x) => x.cle === pouvoir)!;
+  if (rang <= 1) return p.nom;
+  const feminin = pouvoir === 'parole' || pouvoir === 'mainVerte';
+  return `${p.nom} ${rang === 2 && feminin ? 'Forte' : NOMS_DE_RANG[rang]}`;
+}
 
 export function rangDe(leconsValidees: number): number {
   return SEUILS_DE_RANG.filter((s) => leconsValidees >= s).length;
@@ -68,13 +76,20 @@ const sansAccent = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
  * Le pouvoir qu'une matière donne, d'après son nom tel que le parent l'a
  * écrit. Une matière qu'on ne reconnaît pas ne donne rien plutôt que de
  * donner au hasard.
+ *
+ * Les matières de la vie en société (ECM, éducation morale, droits humains)
+ * explorent avec l'histoire-géo ; les métiers (l'agropastoral, la cuisine)
+ * font pousser avec les sciences ; l'informatique (ICT, TIC, technologie)
+ * bâtit avec les maths. Sans elles, des dizaines de leçons validées ne
+ * comptaient pour aucun pouvoir, et l'enfant ne savait pas pourquoi.
  */
 export function pouvoirDeLaMatiere(nom: string): Pouvoir | null {
   const n = sansAccent(nom);
   if (/math|calcul|numera|geometr/.test(n)) return 'batisseur';
-  if (/histoire|geograph|social|civi|history/.test(n)) return 'explorateur';
-  if (/scien|agro|nature|vivant|environ/.test(n)) return 'mainVerte';
+  if (/histoire|geograph|social|civi|history|\becm\b|moral|droit|citoyen/.test(n)) return 'explorateur';
+  if (/scien|agro|nature|vivant|environ|metier|home econ|menag/.test(n)) return 'mainVerte';
   if (/francais|anglais|english|lecture|ecriture|langu|grammaire|conjugaison|vocabulaire|dictee/.test(n)) return 'parole';
+  if (/\bict\b|\btic\b|informati|technolog|ordinateur/.test(n)) return 'batisseur';
   return null;
 }
 
@@ -286,6 +301,60 @@ export function chemin(cases: Cases, r: Rangs, de: Position, vers: Position): Po
       }
       file.push(q);
     }
+  }
+  return null;
+}
+
+/**
+ * Ce qui empêche d'aller quelque part. Une zone peut être ouverte et rester
+ * hors d'atteinte : le temple est derrière la rivière, la bibliothèque
+ * derrière les rizières. « Tu ne peux pas aller là d'ici » ne disait pas
+ * quoi faire ; ceci dit quelle zone fermée barre la route, donc quel pouvoir
+ * chercher. On prend le chemin qui traverse le moins de cases fermées, et la
+ * première zone fermée qu'il rencontre. Null s'il n'y a pas d'obstacle de
+ * pouvoir (un rocher, la mer).
+ */
+export function obstacle(cases: Cases, r: Rangs, de: Position, vers: Position): { pouvoir: Pouvoir; rang: number; zone: Exclude<Zone, 'plage'> } | null {
+  const cle = (p: Position) => p.y * TAILLE + p.x;
+  const praticable = (p: Position) => MARCHABLES.has(cases[p.y]?.[p.x] ?? '');
+  const butPraticable = praticable(vers);
+  const estBut = (p: Position) =>
+    butPraticable ? p.x === vers.x && p.y === vers.y : Math.abs(p.x - vers.x) + Math.abs(p.y - vers.y) === 1;
+  // Parcours 0-1 : entrer dans une case fermée coûte 1, dans une case ouverte 0.
+  const cout = new Map<number, number>([[cle(de), 0]]);
+  const venu = new Map<number, Position | null>([[cle(de), null]]);
+  const faits = new Set<number>();
+  const file: Position[] = [de];
+  let fin: Position | null = null;
+  while (file.length) {
+    const p = file.shift()!;
+    if (faits.has(cle(p))) continue;
+    faits.add(cle(p));
+    if (estBut(p)) {
+      fin = p;
+      break;
+    }
+    for (const d of VOISINS) {
+      const q = { x: p.x + d.x, y: p.y + d.y };
+      if (!praticable(q)) continue;
+      const plus = zoneOuverte(zoneDe(q), r) ? 0 : 1;
+      const c = cout.get(cle(p))! + plus;
+      if (cout.has(cle(q)) && cout.get(cle(q))! <= c) continue;
+      cout.set(cle(q), c);
+      venu.set(cle(q), p);
+      if (plus === 0) file.unshift(q);
+      else file.push(q);
+    }
+  }
+  // Le but n'a pas de case praticable autour : rien à conseiller.
+  if (!fin) return null;
+  const route: Position[] = [];
+  for (let c: Position | null = fin; c; c = venu.get(cle(c)) ?? null) route.unshift(c);
+  if (!butPraticable) route.push(vers);
+  for (const p of route) {
+    const z = zoneDe(p);
+    const { pouvoir, rang } = ZONES[z];
+    if (z !== 'plage' && pouvoir && !zoneOuverte(z, r)) return { pouvoir, rang, zone: z };
   }
   return null;
 }
@@ -529,4 +598,78 @@ export function ileGardeeValide(brut: unknown): IleGardee | null {
 export function secondesRestantes(minutesDeTravailDuJour: number, secondesDejaJouees: number, plafond = PLAFOND_DU_JOUR): number {
   const gagnees = gainDeSeance(minutesDeTravailDuJour, 0, plafond).minutesDeJeu * 60;
   return Math.max(0, gagnees - secondesDejaJouees);
+}
+
+// ── La leçon à finir ────────────────────────────────────────────────────────
+
+/**
+ * Le mois des cours à finir d'abord. Ce sont les leçons de novembre que la
+ * composition va interroger : quand un pouvoir manque, c'est vers elles que
+ * l'île envoie l'enfant en premier.
+ */
+export const MOIS_EN_PRIORITE = '2026-11';
+
+/** Ce qu'il faut savoir d'une leçon pour dire à l'enfant quoi y faire. */
+export type LeconAGuider = {
+  id: string;
+  title: string;
+  matiere: string | null;
+  date: string | null;
+  etape: number;
+  etapeTerminee: boolean;
+  etapeFaites: number;
+  etapeTotal: number;
+  validee: boolean;
+  validationPerdue: boolean;
+  seriesTenues: number;
+  seriesTotal: number;
+};
+
+/** Les noms des quatre étapes, ceux de paliers.ts (gardés ici pour rester pur). */
+const NOMS_D_ETAPE = ['Découverte', 'Entraînement', 'Maîtrise', 'Défi'];
+
+/**
+ * Les leçons à finir pour un pouvoir (ou pour n'importe lequel si `pouvoir`
+ * est null), dans l'ordre où l'enfant doit les faire :
+ *   1. celles du mois en priorité (novembre) ;
+ *   2. dans ce mois, celles qui sont le plus près d'être validées — il ne
+ *      reste que la manche sans faute, puis l'étape la plus avancée ;
+ *   3. puis les plus récentes.
+ * Une leçon sans question ne se valide pas : elle n'est jamais proposée.
+ */
+export function leconsAFinir<L extends LeconAGuider>(lecons: L[], pouvoir: Pouvoir | null, mois = MOIS_EN_PRIORITE): L[] {
+  const pres = (l: L) => (l.validationPerdue || l.etapeTerminee ? 0 : 1);
+  const avance = (l: L) => l.etape + (l.etapeTotal ? l.etapeFaites / l.etapeTotal : 0);
+  return lecons
+    .filter((l) => !l.validee && l.etapeTotal > 0 && l.matiere && (pouvoir === null ? pouvoirDeLaMatiere(l.matiere) !== null : pouvoirDeLaMatiere(l.matiere) === pouvoir))
+    .sort(
+      (a, b) =>
+        Number(!(a.date ?? '').startsWith(mois)) - Number(!(b.date ?? '').startsWith(mois)) ||
+        pres(a) - pres(b) ||
+        avance(b) - avance(a) ||
+        (b.date ?? '').localeCompare(a.date ?? ''),
+    );
+}
+
+export function duMoisEnPriorite(l: { date: string | null }, mois = MOIS_EN_PRIORITE): boolean {
+  return (l.date ?? '').startsWith(mois);
+}
+
+/**
+ * Ce qu'il reste à faire dans une leçon, en étapes courtes et précises.
+ * La validation demande un sans-faute : finir les étapes ne suffit pas, il
+ * faut la manche — l'enfant doit le lire, sinon il croit avoir fini.
+ */
+export function cheminDeValidation(l: LeconAGuider): string[] {
+  const series = l.seriesTotal > 0 ? ` : ${l.seriesTotal - l.seriesTenues} série${l.seriesTotal - l.seriesTenues > 1 ? 's' : ''} sans faute à réussir` : '';
+  if (l.validationPerdue) return ['Ouvre la leçon.', 'Une question a été ratée depuis ta validation.', 'Refais la manche' + (series || ' sans faute') + '.'];
+  if (l.etapeTerminee) return ['Ouvre la leçon.', 'Tes étapes sont finies, bravo !', 'Il te reste la manche' + (series || ' sans faute') + '.'];
+  const reste = Math.max(0, l.etapeTotal - l.etapeFaites);
+  const nom = NOMS_D_ETAPE[l.etape - 1] ?? '';
+  return [
+    'Ouvre la leçon.',
+    `Étape ${l.etape}${nom ? ' (' + nom + ')' : ''} : encore ${reste} notion${reste > 1 ? 's' : ''} à réussir.`,
+    ...(l.etape < 4 ? ['Continue les étapes suivantes jusqu’au Défi.'] : []),
+    'Puis la manche sans faute : la leçon est validée.',
+  ];
 }

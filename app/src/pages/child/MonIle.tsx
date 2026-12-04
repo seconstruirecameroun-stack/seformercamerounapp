@@ -7,20 +7,29 @@ import { chargerTableauDeBord } from '../../lib/dashboard';
 import { jourUTC, usePersonnage } from '../../components/avatar/personnage';
 import { ErrorNote, Loading } from '../../components/ui';
 import Ile from '../../components/ile/Ile';
+import { LeconAFinir } from '../../components/ile/DialoguesIle';
 import {
   CARTE,
   ILE_ARRIVEE,
+  ORDRE_DES_ZONES,
+  POUVOIRS,
+  ZONES,
   MINUTES_DE_TRAVAIL_PAR_TICKET,
   PLAFOND_DU_JOUR,
   cristauxDe,
   gainDeSeance,
   ileGardeeValide,
   joursSansTravail,
+  leconsAFinir,
+  leconsPourLeRang,
   minutesParJour,
+  nomAuRang,
   pouvoirDeLaMatiere,
+  rangsDe,
   secondesRestantes,
   sommeilDe,
   valideesParPouvoir,
+  zoneOuverte,
   type Cases,
   type IleGardee,
   type Pouvoir,
@@ -137,6 +146,17 @@ export default function MonIle() {
     return aFaire[0]?.matiereId ?? null;
   };
 
+  const ouvrirLecon = (id: string) => navigate(`/enfant/${childId}/lecon/${id}`);
+  const leconsPour = (p: Pouvoir) => leconsAFinir(lecons, p);
+
+  // La prochaine terre fermée pour laquelle une leçon attend : c'est la mission du moment.
+  const rangs = rangsDe(validees);
+  const mission = ORDRE_DES_ZONES.filter((z) => !zoneOuverte(z, rangs))
+    .map((z) => ({ z, fiche: ZONES[z], lecons: leconsPour(ZONES[z].pouvoir!) }))
+    .find((m) => m.lecons.length > 0);
+  // Sans terre à ouvrir, les cours du mois restent à finir quand même.
+  const aFinir = mission?.lecons[0] ?? leconsAFinir(lecons, null)[0] ?? null;
+
   const cristaux = cristauxDe([...(travail.data?.values() ?? [])], cases);
   const min = Math.floor(restantes / 60);
   const sec = String(restantes % 60).padStart(2, '0');
@@ -182,6 +202,8 @@ export default function MonIle() {
           onRangsVus={(r) => setGarde((g) => ({ ...g, rangsVus: r }))}
           onChange={(c) => setGarde((g) => ({ ...g, cases: c.map((l) => l.join('')) }))}
           peutAllerAuCours={(p) => matiereDu(p) !== null}
+          leconsPour={leconsPour}
+          onOuvrirLecon={ouvrirLecon}
           onAllerAuCours={(p) => {
             const m = matiereDu(p);
             if (m) navigate(`/enfant/${childId}/matiere/${m}`);
@@ -204,7 +226,18 @@ export default function MonIle() {
                         ? ` Encore ${MINUTES_DE_TRAVAIL_PAR_TICKET - (minutes % MINUTES_DE_TRAVAIL_PAR_TICKET)} minutes !`
                         : '')}
               </p>
-              {plafondAtteint && sommeil !== 'endormie' ? null : (
+              {plafondAtteint && sommeil !== 'endormie' ? null : aFinir ? (
+                <div className="text-left">
+                  <LeconAFinir lecon={aFinir} />
+                  <button
+                    type="button"
+                    onClick={() => ouvrirLecon(aFinir.id)}
+                    className="mt-3 grid min-h-[54px] w-full place-items-center rounded-full bg-clay px-4 text-kid-sm font-black text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
+                  >
+                    Ouvrir ma leçon ▶
+                  </button>
+                </div>
+              ) : (
                 <Link
                   to={`/enfant/${childId}`}
                   className="mt-3 grid min-h-[54px] place-items-center rounded-full bg-clay px-4 text-kid-sm font-black text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
@@ -216,6 +249,36 @@ export default function MonIle() {
           </div>
         ) : null}
       </div>
+
+      {aFinir ? (
+        <section className="mt-3 rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-3">
+          <p className="text-kid-xs font-black tracking-wide text-clay-dark">🎯 TA MISSION</p>
+          {mission ? (
+            <p className="text-kid-sm font-bold leading-snug">
+              Pour ouvrir <b>{mission.fiche.nom.toLowerCase()}</b>, il te faut le pouvoir{' '}
+              <b style={{ color: POUVOIRS.find((p) => p.cle === mission.fiche.pouvoir)!.couleur }}>
+                {nomAuRang(mission.fiche.pouvoir!, mission.fiche.rang)}
+              </b>
+              . Encore{' '}
+              {(() => {
+                const n = leconsPourLeRang(validees[mission.fiche.pouvoir!], mission.fiche.rang);
+                return n > 1 ? `${n} leçons` : 'une leçon';
+              })()}{' '}
+              à valider, sans aucune faute.
+            </p>
+          ) : (
+            <p className="text-kid-sm font-bold leading-snug">Ton île est ouverte. Finis tes cours pour la garder forte :</p>
+          )}
+          <LeconAFinir lecon={aFinir} />
+          <button
+            type="button"
+            onClick={() => ouvrirLecon(aFinir.id)}
+            className="mt-3 grid min-h-[54px] w-full place-items-center rounded-full bg-clay px-4 text-kid-sm font-black text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
+          >
+            Ouvrir « {aFinir.title} » ▶
+          </button>
+        </section>
+      ) : null}
     </main>
   );
 }

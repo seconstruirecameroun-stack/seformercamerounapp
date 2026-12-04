@@ -12,6 +12,7 @@ import {
   actionSur,
   chemin,
   jouerAction,
+  obstacle,
   pouvoirQuiManque,
   prochaineCible,
   prochaineZone,
@@ -21,6 +22,7 @@ import {
   zoneDe,
   zoneOuverte,
   type Cases,
+  type LeconAGuider,
   type Position,
   type Pouvoir,
   type Rangs,
@@ -82,6 +84,9 @@ export type Props = {
   onAllerAuCours: (p: Pouvoir) => void;
   /** Vrai s'il existe une leçon à valider qui donne ce pouvoir ; vrai par défaut. */
   peutAllerAuCours?: (p: Pouvoir) => boolean;
+  /** Les leçons à finir pour un pouvoir, dans l'ordre : le dialogue nomme la première et l'ouvre. */
+  leconsPour?: (p: Pouvoir) => LeconAGuider[];
+  onOuvrirLecon?: (id: string) => void;
   /**
    * Les rangs déjà fêtés lors d'une visite passée. Un pouvoir gagné depuis
    * se fête à l'ouverture de l'île : c'est le retour de la leçon.
@@ -92,7 +97,7 @@ export type Props = {
 };
 
 type Dialogue =
-  | { type: 'pouvoir'; pouvoir: Pouvoir; rang: number; ou: Position }
+  | { type: 'pouvoir'; pouvoir: Pouvoir; rang: number; ou: Position; par?: string }
   | { type: 'fete'; pouvoir: Pouvoir; rang: number; zone: Exclude<Zone, 'plage'> };
 
 export default function Ile(props: Props) {
@@ -188,7 +193,14 @@ export default function Ile(props: Props) {
     const a = actionSur(cases, rangs, p);
     if (a.type === 'rien' && cases[p.y][p.x] !== 'P') return setMessage(a.message);
     const r = chemin(cases, rangs, pos, p);
-    if (!r) return setMessage('Tu ne peux pas aller là d’ici.');
+    if (!r) {
+      // La case est ouverte, mais une zone fermée barre la route : on le dit, et quoi faire.
+      const o = obstacle(cases, rangs, pos, p);
+      if (!o) return setMessage('Tu ne peux pas aller là d’ici.');
+      jouerSon('faux');
+      if (etape !== null) return;
+      return setDialogue({ type: 'pouvoir', pouvoir: o.pouvoir, rang: o.rang, ou: ENTREES[o.zone], par: ZONES[o.zone].nom });
+    }
     viseRef.current = a.type === 'marcher' ? null : p;
     setRoute(r);
     if (a.type === 'marcher') setMessage(ZONES[zoneDe(p)].nom);
@@ -368,6 +380,9 @@ export default function Ile(props: Props) {
           validees={validees[dialogue.pouvoir]}
           rang={dialogue.rang}
           disponible={props.peutAllerAuCours ? props.peutAllerAuCours(dialogue.pouvoir) : true}
+          lecons={props.leconsPour?.(dialogue.pouvoir)}
+          par={dialogue.par}
+          onOuvrir={props.onOuvrirLecon}
           onFermer={() => setDialogue(null)}
           onAller={() => {
             setDialogue(null);
