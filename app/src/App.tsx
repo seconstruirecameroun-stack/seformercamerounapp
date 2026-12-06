@@ -15,6 +15,7 @@ import Composition from './pages/child/Composition';
 import Personnage from './pages/child/Personnage';
 import MonIle from './pages/child/MonIle';
 import Archipel from './pages/child/Archipel';
+import Aventure from './pages/child/Aventure';
 import NouvelleComposition from './pages/parent/NouvelleComposition';
 
 /**
@@ -103,6 +104,15 @@ export default function App() {
           element={
             <RequireParent>
               <MonIle />
+            </RequireParent>
+          }
+        />
+        {/* La grande aventure : le jeu de plateforme où chaque barrière est une question. */}
+        <Route
+          path="/enfant/:childId/aventure"
+          element={
+            <RequireParent>
+              <Aventure />
             </RequireParent>
           }
         />

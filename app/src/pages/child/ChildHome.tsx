@@ -398,6 +398,22 @@ export default function ChildHome() {
           </Link>
         ) : null}
 
+        {/* La grande aventure : chaque barrière est une question de novembre,
+            et les frères comparent jusqu'où ils sont allés. */}
+        {childId ? (
+          <Link
+            to={`/enfant/${childId}/aventure`}
+            className="monte flex min-h-[72px] items-center gap-3 rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(135deg,#fde68a,#fdba74)] px-4 py-3"
+          >
+            <span aria-hidden className="grid h-12 w-16 shrink-0 place-items-center text-[34px]">🏃🏾</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-kid font-black leading-tight">La grande aventure</p>
+              <p className="text-kid-sm font-bold leading-tight text-ink-2">Saute, réponds, va le plus loin !</p>
+            </div>
+            <span aria-hidden className="text-kid-lg font-black">→</span>
+          </Link>
+        ) : null}
+
         {/* Niba parle en premier : c'est lui qui donne la raison de jouer
             aujourd'hui, avant même de montrer quelle leçon. */}
         <section className="monte flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-white-warm/85 px-4 py-3">
