@@ -9,7 +9,9 @@ import { jouerSon } from '../../lib/sons';
 import { MOIS_EN_PRIORITE } from '../../lib/ile';
 import { tirerQuestions, type LeconPourTirage } from '../../lib/composition';
 import {
+  CAURIS_PAR_COEUR,
   COEURS,
+  COEURS_MAX,
   DEPART_AVENTURE,
   MONDES,
   PARTIE_NEUVE,
@@ -20,6 +22,11 @@ import {
   construireNiveau,
   debutDeSemaine,
   distanceDe,
+  gagnerCoeur,
+  BLOCS,
+  xDuBloc,
+  type SorteDeBloc,
+  type SorteDeTrou,
   meilleur,
   melanger,
   mondeDe,
@@ -140,8 +147,16 @@ export default function Aventure() {
   const [qi, setQi] = useState(0);
   const [partie, setPartie] = useState<Partie>(PARTIE_NEUVE);
   const [corrige, setCorrige] = useState<Reponse | null>(null);
+  /** La dernière faute a été encaissée par le bouclier. */
+  const [protege, setProtege] = useState(false);
   const [erreur, setErreur] = useState<unknown>(null);
   const [, setImage] = useState(0);
+  /** Une bulle qui annonce un bonus : cœur gagné, bouclier. */
+  const [bulle, setBulle] = useState<string | null>(null);
+  const annoncer = (t: string) => {
+    setBulle(t);
+    window.setTimeout(() => setBulle((b) => (b === t ? null : b)), 2200);
+  };
   const coureur = useRef<Coureur>(DEPART_AVENTURE);
   const essaiId = useRef<string | null>(null);
   const finRaison = useRef<'coeurs' | 'sommet' | 'questions' | 'arret'>('arret');
@@ -214,6 +229,12 @@ export default function Aventure() {
       const c0 = coureur.current;
       const c = avancer(c0, niveau, dt);
       if (c.cauris > c0.cauris) jouerSon('piece');
+      if (c.coeursGagnes > c0.coeursGagnes) {
+        // Une mangue dorée, ou dix cauris : un cœur de plus.
+        setPartie((p) => gagnerCoeur(p, c.coeursGagnes - c0.coeursGagnes));
+        jouerSon('coffre');
+        annoncer('+1 ❤️');
+      }
       if (c.etat === 'tombe' && c0.etat !== 'tombe') jouerSon('faux');
       coureur.current = c;
       setImage((n) => n + 1);
@@ -254,6 +275,7 @@ export default function Aventure() {
     setCorrige(r);
     jouerSon(r.correct ? 'juste' : 'faux');
     const p = repondre(partie, r.correct);
+    setProtege(!r.correct && partie.bouclier);
     setPartie(p);
     try {
       // Les réponses comptent comme en révision : le choix du père, comme en composition.
@@ -324,11 +346,15 @@ export default function Aventure() {
         ) : (
           <section className="rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(135deg,var(--color-mint),var(--color-sky))] p-4">
             <p className="text-kid font-black leading-snug">
-              Cours à travers la forêt, la savane et le mont Cameroun. Touche l’écran pour sauter les trous et les rochers.
+              Cours à travers la forêt, la savane et le mont Cameroun. Touche l’écran pour sauter les trous, les rochers, les serpents, les termitières…
             </p>
             <p className="mt-2 text-kid-sm font-bold leading-snug text-ink-2">
               Une barrière bloque la route ? Réponds juste à la question de ton cours de novembre pour l’ouvrir. Une faute coûte un cœur : tu en as{' '}
-              {COEURS}.
+              {COEURS} au départ.
+            </p>
+            <p className="mt-2 text-kid-sm font-bold leading-snug text-ink-2">
+              Gagne des cœurs en route ({COEURS_MAX} au plus) : 🥭 la mangue dorée en donne un, 🐚 dix cauris aussi. Et trois bonnes réponses d’affilée donnent un 🛡️ bouclier
+              qui te protège de la faute suivante.
             </p>
           </section>
         )}
@@ -389,10 +415,16 @@ export default function Aventure() {
   return (
     <main className="mx-auto max-w-md space-y-3 p-3 pb-16">
       <header className="flex items-center justify-between gap-2 rounded-full border-2 border-line bg-white-warm px-4 py-2 text-kid-sm font-black">
-        <span aria-label={`${partie.coeurs} cœurs`}>{'❤️'.repeat(partie.coeurs)}{'🤍'.repeat(Math.max(0, COEURS - partie.coeurs))}</span>
+        <span aria-label={`${partie.coeurs} cœurs`}>
+          {'❤️'.repeat(partie.coeurs)}
+          {'🤍'.repeat(Math.max(0, COEURS - partie.coeurs))}
+          {partie.bouclier ? '🛡️' : ''}
+        </span>
         <span className="tabular-nums">{distanceDe(c, niveau)} m</span>
         <span className="tabular-nums">🚧 {c.ouvertes}/{PORTES}</span>
-        <span className="tabular-nums">🐚 {c.cauris}</span>
+        <span className="tabular-nums" title={`Encore ${CAURIS_PAR_COEUR - (c.cauris % CAURIS_PAR_COEUR)} cauris pour un cœur`}>
+          🐚 {c.cauris % CAURIS_PAR_COEUR}/{CAURIS_PAR_COEUR}
+        </span>
       </header>
 
       <div
@@ -418,27 +450,22 @@ export default function Aventure() {
           <rect x={0} y={SOL} width={LARGEUR} height={HAUTEUR - SOL} fill={TERRES[monde]} />
           <rect x={0} y={SOL} width={LARGEUR} height={8} fill={SOLS[monde]} />
           {visibles.map((o, i) => {
-            if (o.genre === 'trou')
+            if (o.genre === 'trou') return <Trou key={'t' + i} x={versEcran(o.x)} largeur={o.largeur * PX} sorte={o.sorte} />;
+            if (o.genre === 'bloc') return <Bloc key={'b' + i} x={versEcran(xDuBloc(o, c.temps))} sorte={o.sorte} temps={c.temps} />;
+            if (o.genre === 'tremplin')
               return (
-                <g key={'t' + i}>
-                  <rect x={versEcran(o.x)} y={SOL} width={o.largeur * PX} height={HAUTEUR - SOL} fill="#2b5f8a" />
-                  <path
-                    d={`M${versEcran(o.x)},${SOL + 14} q${(o.largeur * PX) / 4},-5 ${(o.largeur * PX) / 2},0 t${(o.largeur * PX) / 2},0`}
-                    stroke="#8cc8ef"
-                    strokeWidth={2}
-                    fill="none"
-                  />
+                <g key={'p' + i} transform={`translate(${versEcran(o.x)} ${SOL})`}>
+                  <rect x={-14} y={-8} width={28} height={8} rx={3} fill="#16a34a" stroke="#14532d" strokeWidth={1.5} />
+                  <path d="M-12,-8 q4,-6 8,0 q4,-6 8,0 q4,-6 8,0" stroke="#86efac" strokeWidth={2} fill="none" />
                 </g>
               );
-            if (o.genre === 'rocher')
+            if (o.genre === 'mangue' && !c.pris.includes(o.x))
               return (
-                <polygon
-                  key={'r' + i}
-                  points={`${versEcran(o.x) - 13},${SOL} ${versEcran(o.x) - 9},${SOL - 18} ${versEcran(o.x) + 3},${SOL - 22} ${versEcran(o.x) + 13},${SOL}`}
-                  fill="#8b8f97"
-                  stroke="#4b5563"
-                  strokeWidth={1.5}
-                />
+                <g key={'m' + i} transform={`translate(${versEcran(o.x)} ${SOL - (o.haut ? 1.4 : 0.45) * PX})`}>
+                  <circle r={11} fill="#fde047" opacity={0.45} />
+                  <ellipse rx={7} ry={9} fill="#f59e0b" stroke="#b45309" strokeWidth={1.5} transform="rotate(20)" />
+                  <path d="M1,-9 q3,-4 7,-3" stroke="#15803d" strokeWidth={2} fill="none" />
+                </g>
               );
             if (o.genre === 'cauri' && !c.pris.includes(o.x))
               return (
@@ -451,7 +478,7 @@ export default function Aventure() {
           })}
 
           {portes.map(({ n, x }) => (
-            <Barriere key={n} n={n} x={versEcran(x)} monde={Math.min(MONDES.length - 1, Math.floor((n - 1) / 10))} ouverte={n <= c.ouvertes} />
+            <Barriere key={n} n={n} x={versEcran(x)} ouverte={n <= c.ouvertes} />
           ))}
 
           {/* L'arrivée, au sommet. */}
@@ -482,14 +509,25 @@ export default function Aventure() {
             Touche l’écran pour sauter !
           </p>
         ) : null}
+        {bulle ? (
+          <p className="pointer-events-none absolute inset-x-0 top-8 text-center text-kid-xl font-black text-white-warm drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)]">
+            {bulle}
+          </p>
+        ) : null}
       </div>
 
       {phase === 'question' && item ? (
         <section className="rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-4 shadow-[var(--shadow-card)]">
           <p className="mb-2 text-kid-xs font-black tracking-wide text-clay-dark">
-            🚧 BARRIÈRE {c.porte} · {MONDES[Math.min(MONDES.length - 1, Math.floor((c.porte - 1) / 10))].barriere.toUpperCase()} : réponds juste pour passer
+            🚧 BARRIÈRE {c.porte} · {nomDeBarriere(c.porte).toUpperCase()} : réponds juste pour passer
           </p>
           <ItemPlayer key={item.id} item={item} rang={rang} verrouille={corrige !== null} onRepondre={(r) => void repondu(r)} />
+          {corrige && corrige.correct && partie.bouclier && partie.serie % 3 === 0 ? (
+            <p className="mt-3 rounded-2xl bg-sky/60 px-3 py-2 text-kid-sm font-black">🛡️ Trois bonnes réponses d’affilée : tu gagnes un bouclier !</p>
+          ) : null}
+          {corrige && !corrige.correct && protege ? (
+            <p className="mt-3 rounded-2xl bg-sky/60 px-3 py-2 text-kid-sm font-black">🛡️ Ton bouclier t’a protégé : pas de cœur perdu. Encore une question !</p>
+          ) : null}
           {corrige ? (
             <button
               type="button"
@@ -552,23 +590,92 @@ function Decor({ monde, camera }: { monde: number; camera: number }) {
   return <g opacity={0.55}>{elements}</g>;
 }
 
-/** Une barrière : un tronc couché, une rivière, un rocher géant. Ouverte, elle s'efface. */
-function Barriere({ n, x, monde, ouverte }: { n: number; x: number; monde: number; ouverte: boolean }) {
+/** Le nom de la barrière n : chaque monde en a trois sortes, qui alternent. */
+const BARRIERES = [
+  ['le tronc couché', 'le rideau de lianes', 'le pont cassé'],
+  ['la rivière', 'la clôture de bambou', 'les racines du baobab'],
+  ['le rocher géant', 'la grotte fermée', 'l’éboulement'],
+];
+function mondeDeLaBarriere(n: number) {
+  return Math.min(MONDES.length - 1, Math.floor((n - 1) / 10));
+}
+function nomDeBarriere(n: number): string {
+  return BARRIERES[mondeDeLaBarriere(n)][n % 3];
+}
+
+/** Une barrière, de neuf sortes. Ouverte, elle s'efface. */
+function Barriere({ n, x, ouverte }: { n: number; x: number; ouverte: boolean }) {
+  const monde = mondeDeLaBarriere(n);
+  const v = n % 3;
+  let dessin;
+  if (monde === 0 && v === 0)
+    dessin = (
+      <g transform={ouverte ? 'translate(0 -90) rotate(-70)' : undefined}>
+        <rect x={-10} y={-72} width={20} height={72} rx={6} fill="#7a4a24" stroke="#3f2611" strokeWidth={2} />
+        <ellipse cx={0} cy={-72} rx={10} ry={4} fill="#c08a55" />
+      </g>
+    );
+  else if (monde === 0 && v === 1)
+    dessin = (
+      <g>
+        <rect x={-24} y={-92} width={48} height={6} rx={3} fill="#6b4423" />
+        {[-18, -9, 0, 9, 18].map((k) => (
+          <path key={k} d={`M${k},-88 q5,${ouverte ? 10 : 22} 0,${ouverte ? 20 : 44} q-5,${ouverte ? 6 : 22} 0,${ouverte ? 10 : 44}`} stroke="#2f7d32" strokeWidth={4} fill="none" />
+        ))}
+      </g>
+    );
+  else if (monde === 0)
+    dessin = (
+      <g>
+        <rect x={-26} y={0} width={52} height={HAUTEUR - SOL} fill="#2b5f8a" />
+        <rect x={-30} y={-6} width={ouverte ? 60 : 20} height={6} fill="#8a5a33" />
+        {ouverte ? null : <rect x={14} y={4} width={16} height={6} fill="#8a5a33" transform="rotate(25 14 4)" />}
+      </g>
+    );
+  else if (monde === 1 && v === 0)
+    dessin = (
+      <g>
+        <rect x={-22} y={-4} width={44} height={HAUTEUR - SOL + 4} fill="#3a8fd1" />
+        {ouverte ? <rect x={-26} y={-8} width={52} height={6} fill="#8a5a33" /> : <rect x={-14} y={-60} width={28} height={56} fill="#3a8fd1" opacity={0.5} />}
+      </g>
+    );
+  else if (monde === 1 && v === 1)
+    dessin = (
+      <g>
+        {[-15, -5, 5, 15].map((k, i) => (
+          <rect key={k} x={k - 3} y={ouverte && i % 2 ? -20 : -70} width={6} height={ouverte && i % 2 ? 20 : 70} rx={2} fill="#ca8a04" stroke="#713f12" strokeWidth={1} />
+        ))}
+        <rect x={-20} y={-55} width={40} height={4} fill="#713f12" />
+      </g>
+    );
+  else if (monde === 1)
+    dessin = (
+      <g>
+        <path d={ouverte ? 'M-30,0 q30,-12 60,0' : 'M-30,0 q10,-50 30,-60 q20,10 30,60'} fill="#8b5e34" stroke="#4a2f17" strokeWidth={2} />
+        <path d="M-20,0 q-6,-10 -14,-4 M20,0 q6,-10 14,-4" stroke="#4a2f17" strokeWidth={3} fill="none" />
+      </g>
+    );
+  else if (v === 0)
+    dessin = <polygon points={ouverte ? '-30,0 -26,-14 26,-14 30,0' : '-24,0 -20,-64 4,-80 22,-60 26,0'} fill="#6b7280" stroke="#374151" strokeWidth={2} />;
+  else if (v === 1)
+    dessin = (
+      <g>
+        <path d="M-34,0 L-34,-50 Q0,-90 34,-50 L34,0 Z" fill="#57534e" />
+        <path d="M-18,0 L-18,-34 Q0,-56 18,-34 L18,0 Z" fill={ouverte ? '#1c1917' : '#78716c'} />
+        {ouverte ? null : <path d="M-18,-20 L18,-20 M-18,-8 L18,-8" stroke="#44403c" strokeWidth={2} />}
+      </g>
+    );
+  else
+    dessin = (
+      <g>
+        {(ouverte ? [[-24, -6, 7], [22, -5, 6]] : [[-12, -12, 13], [10, -14, 14], [0, -36, 12], [-6, -56, 9]]).map(([cx, cy, r], i) => (
+          <circle key={i} cx={cx} cy={cy} r={r} fill="#78716c" stroke="#44403c" strokeWidth={1.5} />
+        ))}
+      </g>
+    );
   return (
-    <g transform={`translate(${x} ${SOL})`} opacity={ouverte ? 0.35 : 1}>
-      {monde === 0 ? (
-        <g transform={ouverte ? 'translate(0 -90) rotate(-70)' : undefined}>
-          <rect x={-10} y={-72} width={20} height={72} rx={6} fill="#7a4a24" stroke="#3f2611" strokeWidth={2} />
-          <ellipse cx={0} cy={-72} rx={10} ry={4} fill="#c08a55" />
-        </g>
-      ) : monde === 1 ? (
-        <g>
-          <rect x={-22} y={-4} width={44} height={HAUTEUR - SOL + 4} fill="#3a8fd1" />
-          {ouverte ? <rect x={-26} y={-8} width={52} height={6} fill="#8a5a33" /> : <rect x={-14} y={-60} width={28} height={56} fill="#3a8fd1" opacity={0.5} />}
-        </g>
-      ) : (
-        <polygon points={ouverte ? '-30,0 -26,-14 26,-14 30,0' : '-24,0 -20,-64 4,-80 22,-60 26,0'} fill="#6b7280" stroke="#374151" strokeWidth={2} />
-      )}
+    <g transform={`translate(${x} ${SOL})`} opacity={ouverte ? 0.45 : 1}>
+      {dessin}
       {!ouverte ? (
         <g transform="translate(0 -104)">
           <rect x={-16} y={-14} width={32} height={26} rx={6} fill="#facc15" stroke="#1f2937" strokeWidth={2} />
@@ -582,4 +689,87 @@ function Barriere({ n, x, monde, ouverte }: { n: number; x: number; monde: numbe
       ) : null}
     </g>
   );
+}
+
+/** Un trou : de l'eau dans la forêt, de la boue dans la savane, une crevasse sur le mont. */
+function Trou({ x, largeur, sorte }: { x: number; largeur: number; sorte: SorteDeTrou }) {
+  const fond = sorte === 'eau' ? '#2b5f8a' : sorte === 'boue' ? '#5b3a1e' : '#1c1917';
+  return (
+    <g>
+      <rect x={x} y={SOL} width={largeur} height={HAUTEUR - SOL} fill={fond} />
+      {sorte === 'eau' ? (
+        <path d={`M${x},${SOL + 14} q${largeur / 4},-5 ${largeur / 2},0 t${largeur / 2},0`} stroke="#8cc8ef" strokeWidth={2} fill="none" />
+      ) : sorte === 'boue' ? (
+        <g fill="#7c5230">
+          <circle cx={x + largeur * 0.3} cy={SOL + 12} r={3} />
+          <circle cx={x + largeur * 0.7} cy={SOL + 18} r={2} />
+        </g>
+      ) : (
+        <path d={`M${x},${SOL} L${x + largeur * 0.2},${SOL + 20} M${x + largeur},${SOL} L${x + largeur * 0.8},${SOL + 24}`} stroke="#57534e" strokeWidth={3} />
+      )}
+    </g>
+  );
+}
+
+/** Les blocs à sauter, chacun son dessin. Ceux qui bougent se dandinent. */
+function Bloc({ x, sorte, temps }: { x: number; sorte: SorteDeBloc; temps: number }) {
+  const h = BLOCS[sorte].hauteur * PX;
+  const pas = Math.sin(temps * 10) * 1.5;
+  let dessin;
+  switch (sorte) {
+    case 'rocher':
+      dessin = <polygon points={`-13,0 -9,${-h + 4} 3,${-h} 13,0`} fill="#8b8f97" stroke="#4b5563" strokeWidth={1.5} />;
+      break;
+    case 'tronc':
+      dessin = (
+        <g>
+          <rect x={-16} y={-h} width={32} height={h} rx={h / 2} fill="#7a4a24" stroke="#3f2611" strokeWidth={1.5} />
+          <circle cx={12} cy={-h / 2} r={h / 2 - 2} fill="#c08a55" stroke="#3f2611" strokeWidth={1} />
+        </g>
+      );
+      break;
+    case 'serpent':
+      dessin = (
+        <g transform={`translate(0 ${pas})`}>
+          <path d={`M-14,-4 q4,-8 8,0 q4,8 8,0 q4,-8 8,0`} stroke="#65a30d" strokeWidth={6} fill="none" strokeLinecap="round" />
+          <circle cx={-15} cy={-6} r={4.5} fill="#65a30d" />
+          <circle cx={-16} cy={-7} r={1.2} fill="#111827" />
+        </g>
+      );
+      break;
+    case 'buisson':
+      dessin = (
+        <g>
+          <circle cx={-8} cy={-h / 2} r={h / 2} fill="#4d7c0f" />
+          <circle cx={7} cy={-h / 2 - 2} r={h / 2} fill="#65a30d" />
+          {[-12, -4, 4, 12].map((k) => (
+            <path key={k} d={`M${k},${-h + 2} l2,-5`} stroke="#fef3c7" strokeWidth={1.5} />
+          ))}
+        </g>
+      );
+      break;
+    case 'termitiere':
+      dessin = <path d={`M-14,0 Q-12,${-h * 0.6} -5,${-h * 0.8} L-3,${-h} L3,${-h + 4} Q8,${-h * 0.7} 14,0 Z`} fill="#b45309" stroke="#78350f" strokeWidth={1.5} />;
+      break;
+    case 'phacochere':
+      dessin = (
+        <g transform={`translate(0 ${pas})`}>
+          <ellipse cx={0} cy={-h / 2} rx={16} ry={h / 2} fill="#78716c" />
+          <circle cx={-14} cy={-h / 2 - 2} r={7} fill="#57534e" />
+          <path d="M-20,-12 l-4,-4 M-17,-12 l-3,-5" stroke="#fef3c7" strokeWidth={2} />
+          <rect x={-10} y={-4} width={3} height={4} fill="#44403c" />
+          <rect x={7} y={-4} width={3} height={4} fill="#44403c" />
+        </g>
+      );
+      break;
+    case 'boule':
+      dessin = (
+        <g transform={`rotate(${temps * -200} 0 ${-h / 2})`}>
+          <circle cx={0} cy={-h / 2} r={h / 2} fill="#9ca3af" stroke="#4b5563" strokeWidth={1.5} />
+          <path d={`M-6,${-h / 2 - 4} l8,6`} stroke="#6b7280" strokeWidth={2} />
+        </g>
+      );
+      break;
+  }
+  return <g transform={`translate(${x} ${SOL})`}>{dessin}</g>;
 }

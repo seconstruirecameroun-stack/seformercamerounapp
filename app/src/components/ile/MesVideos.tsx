@@ -11,13 +11,22 @@ export default function MesVideos({
   peutRegarder,
   min,
   sec,
+  onLecture,
 }: {
   videos: VideoDePause[];
   peutRegarder: boolean;
   min: number;
   sec: string;
+  /** Une vidéo joue, ou s'arrête : le ticket ne se consume que pendant ce temps. */
+  onLecture?: (joue: boolean) => void;
 }) {
   const [enCours, setEnCours] = useState<VideoDePause | null>(null);
+  const joue = Boolean(enCours && peutRegarder);
+  useEffect(() => {
+    onLecture?.(joue);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joue]);
+  useEffect(() => () => onLecture?.(false), [onLecture]);
   /** La vidéo a été coupée par la fin du ticket : on le lui dit, sans détour. */
   const [coupee, setCoupee] = useState(false);
 

@@ -75,7 +75,7 @@ export type Props = {
   energie: number;
   niveau?: string;
   sommeil: Sommeil;
-  /** Faux quand le ticket est fini : on regarde l'île, on n'y joue plus. */
+  /** Faux quand l'île dort (des jours sans travail) : on la regarde, on n'y joue plus. */
   peutJouer: boolean;
   /** Vrai une fois le guide de la première visite suivi ou passé. */
   guideVu: boolean;

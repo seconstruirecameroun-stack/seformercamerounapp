@@ -12,6 +12,11 @@
  *   Mauvaise réponse : un cœur de moins, la correction, puis une autre
  *   question à la même barrière. Plus de cœur : l'aventure s'arrête là.
  *
+ * DES CŒURS À GAGNER. Comme les bonus de vie des jeux de plateforme : la
+ * mangue dorée donne un cœur, dix cauris aussi, et trois bonnes réponses
+ * d'affilée donnent un bouclier qui encaisse la prochaine faute. On ne
+ * s'arrête donc pas à la première erreur. Cinq cœurs au plus.
+ *
  * COMME UNE COMPOSITION. Trois mondes de dix barrières (la forêt, la
  * savane, le mont Cameroun) : trente questions au plus, comme une épreuve.
  * Et les réponses comptent comme en révision — c'est le choix du père,
@@ -44,17 +49,48 @@ const PREMIERE_PORTE = 24;
 /** Le saut, en m/s et m/s². Il monte à 1,44 m et dure 0,68 s. */
 export const ELAN = 8.5;
 export const GRAVITE = 25;
-export const HAUTEUR_ROCHER = 0.6;
 const DUREE_CHUTE = 0.9;
 const DUREE_TREBUCHE = 0.6;
 /** Le personnage s'arrête un peu avant la barrière. */
 const ARRET = 0.8;
 
+/**
+ * Les obstacles à sauter. Chaque monde a les siens, pour que la route
+ * change sous les pieds : la forêt a ses rochers, ses troncs et ses
+ * serpents ; la savane ses buissons d'épines, ses termitières et ses
+ * phacochères ; le mont ses rochers, ses boules de pierre qui roulent et
+ * ses crevasses. Certains BOUGENT (ils vont et viennent) : il faut choisir
+ * son moment pour sauter.
+ */
+export type SorteDeBloc = 'rocher' | 'tronc' | 'serpent' | 'buisson' | 'termitiere' | 'phacochere' | 'boule';
+export type SorteDeTrou = 'eau' | 'boue' | 'crevasse';
+
+export const BLOCS: Record<SorteDeBloc, { nom: string; hauteur: number; patrouille: number }> = {
+  rocher: { nom: 'un rocher', hauteur: 0.6, patrouille: 0 },
+  tronc: { nom: 'un tronc', hauteur: 0.5, patrouille: 0 },
+  serpent: { nom: 'un serpent', hauteur: 0.35, patrouille: 1.2 },
+  buisson: { nom: 'un buisson d’épines', hauteur: 0.7, patrouille: 0 },
+  termitiere: { nom: 'une termitière', hauteur: 1.0, patrouille: 0 },
+  phacochere: { nom: 'un phacochère', hauteur: 0.7, patrouille: 1.5 },
+  boule: { nom: 'une boule de pierre', hauteur: 0.8, patrouille: 1.0 },
+};
+
+const BLOCS_DU_MONDE: SorteDeBloc[][] = [
+  ['rocher', 'tronc', 'serpent'],
+  ['buisson', 'termitiere', 'phacochere'],
+  ['rocher', 'boule', 'termitiere'],
+];
+const TROUS_DU_MONDE: SorteDeTrou[] = ['eau', 'boue', 'crevasse'];
+
 export type Obstacle =
-  | { genre: 'trou'; x: number; largeur: number }
-  | { genre: 'rocher'; x: number }
+  | { genre: 'trou'; x: number; largeur: number; sorte: SorteDeTrou }
+  | { genre: 'bloc'; x: number; sorte: SorteDeBloc }
   | { genre: 'porte'; x: number; n: number }
-  | { genre: 'cauri'; x: number; haut: boolean };
+  | { genre: 'cauri'; x: number; haut: boolean }
+  /** La mangue dorée : un cœur de plus, comme un bonus de vie. */
+  | { genre: 'mangue'; x: number; haut: boolean }
+  /** Le tremplin de lianes : un saut deux fois plus haut. */
+  | { genre: 'tremplin'; x: number };
 
 export type Niveau = { obstacles: Obstacle[]; fin: number };
 
@@ -80,10 +116,17 @@ export function mondeDe(x: number): number {
   return Math.min(MONDES.length - 1, Math.floor(passees / PORTES_PAR_MONDE));
 }
 
+/** Où est un bloc à l'instant `t` : ceux qui bougent vont et viennent. */
+export function xDuBloc(o: { x: number; sorte: SorteDeBloc }, t: number): number {
+  const a = BLOCS[o.sorte].patrouille;
+  return a === 0 ? o.x : o.x + a * Math.sin(t * 1.6 + o.x);
+}
+
 /**
  * Le niveau : les barrières à leur place, et entre elles des trous, des
- * rochers et des cauris. Plus on avance, plus il y a à sauter — mais
- * jamais deux sauts trop serrés : on laisse toujours de quoi retomber.
+ * blocs, des tremplins, des cauris et parfois une mangue dorée. Plus on
+ * avance, plus il y a à sauter — mais jamais deux sauts trop serrés : on
+ * laisse toujours de quoi retomber.
  */
 export function construireNiveau(graine: number): Niveau {
   const r = hasard(graine);
@@ -99,10 +142,23 @@ export function construireNiveau(graine: number): Niveau {
     const place = (fin - debut) / combien;
     for (let k = 0; k < combien; k++) {
       const x = debut + place * k + 2 + r() * Math.max(0, place - 7);
-      if (r() < 0.5) obstacles.push({ genre: 'trou', x, largeur: 1.4 + r() * (0.5 + monde * 0.2) });
-      else obstacles.push({ genre: 'rocher', x });
-      // Un cauri juste après, parfois en hauteur : on le prend en sautant.
-      if (r() < 0.6) obstacles.push({ genre: 'cauri', x: x + 3 + r() * 1.5, haut: r() < 0.5 });
+      const de = r();
+      if (de < 0.12) {
+        // Un tremplin, et au-dessus, des cauris à attraper en l'air.
+        obstacles.push({ genre: 'tremplin', x });
+        obstacles.push({ genre: 'cauri', x: x + 1.6, haut: true }, { genre: 'cauri', x: x + 2.6, haut: true });
+        continue;
+      }
+      if (de < 0.5) {
+        obstacles.push({ genre: 'trou', x, largeur: 1.4 + r() * (0.5 + monde * 0.2), sorte: TROUS_DU_MONDE[monde] });
+      } else {
+        const sortes = BLOCS_DU_MONDE[monde];
+        obstacles.push({ genre: 'bloc', x, sorte: sortes[Math.floor(r() * sortes.length)] });
+      }
+      // Juste après : un cauri (parfois en hauteur), ou de temps en temps une mangue dorée.
+      const bonus = r();
+      if (bonus < 0.1) obstacles.push({ genre: 'mangue', x: x + 3.5, haut: r() < 0.6 });
+      else if (bonus < 0.7) obstacles.push({ genre: 'cauri', x: x + 3 + r() * 1.5, haut: r() < 0.5 });
     }
   }
   obstacles.sort((a, b) => a.x - b.x);
@@ -112,6 +168,9 @@ export function construireNiveau(graine: number): Niveau {
 // ── Le coureur ──────────────────────────────────────────────────────────────
 
 export type Etat = 'court' | 'tombe' | 'trebuche' | 'porte' | 'arrive';
+
+/** Dix cauris ramassés donnent un cœur. */
+export const CAURIS_PAR_COEUR = 10;
 
 export type Coureur = {
   x: number;
@@ -126,12 +185,16 @@ export type Coureur = {
   /** Les barrières ouvertes. */
   ouvertes: number;
   cauris: number;
-  /** Les cauris déjà pris, par leur abscisse. */
+  /** Les cauris et mangues déjà pris, par leur abscisse. */
   pris: number[];
+  /** Les cœurs gagnés en route (mangues, et dix cauris) : la page les ajoute à la partie. */
+  coeursGagnes: number;
   /** Où l'on repart après une chute : juste avant le trou. */
   reprise: number;
   /** Les échecs sur le même obstacle : au troisième, on l'aide à passer. */
   aide: { x: number; n: number };
+  /** Le temps de course, qui fait bouger les blocs qui patrouillent. */
+  temps: number;
 };
 
 /** Après deux échecs sur le même obstacle, le troisième passe tout seul. */
@@ -142,7 +205,10 @@ function echec(c: Coureur, x: number): { aide: Coureur['aide']; aider: boolean }
   return { aide: { x, n }, aider: n > ECHECS_AVANT_AIDE };
 }
 
-export const DEPART_AVENTURE: Coureur = { x: 0, y: 0, vy: 0, etat: 'court', attente: 0, porte: 0, ouvertes: 0, cauris: 0, pris: [], reprise: 0, aide: { x: -1, n: 0 } };
+export const DEPART_AVENTURE: Coureur = {
+  x: 0, y: 0, vy: 0, etat: 'court', attente: 0, porte: 0, ouvertes: 0, cauris: 0, pris: [],
+  coeursGagnes: 0, reprise: 0, aide: { x: -1, n: 0 }, temps: 0,
+};
 
 /** Le saut ne part que du sol, et pas pendant une chute. */
 export function sauter(c: Coureur): Coureur {
@@ -158,21 +224,22 @@ function trouSous(niveau: Niveau, x: number): (Obstacle & { genre: 'trou' }) | n
 /** Un pas de temps. `dt` en secondes, borné par l'appelant. */
 export function avancer(c: Coureur, niveau: Niveau, dt: number): Coureur {
   if (c.etat === 'porte' || c.etat === 'arrive') return c;
+  const temps = c.temps + dt;
   if (c.etat === 'tombe' || c.etat === 'trebuche') {
     const attente = c.attente - dt;
-    if (attente > 0) return { ...c, attente, y: c.etat === 'tombe' ? c.y - 6 * dt : c.y };
-    return { ...c, etat: 'court', attente: 0, y: 0, vy: 0, x: c.etat === 'tombe' ? c.reprise : c.x };
+    if (attente > 0) return { ...c, temps, attente, y: c.etat === 'tombe' ? c.y - 6 * dt : c.y };
+    return { ...c, temps, etat: 'court', attente: 0, y: 0, vy: 0, x: c.etat === 'tombe' ? c.reprise : c.x };
   }
 
   const vitesse = MONDES[mondeDe(c.x)].vitesse;
-  let x = c.x + vitesse * dt;
+  const x = c.x + vitesse * dt;
   let vy = c.vy - GRAVITE * dt;
   let y = c.y + c.vy * dt - (GRAVITE * dt * dt) / 2;
   if (y <= 0) {
     y = 0;
     vy = 0;
   }
-  let suite: Coureur = { ...c, x, y, vy };
+  let suite: Coureur = { ...c, x, y, vy, temps };
 
   // La barrière suivante arrête la course : c'est l'heure de la question.
   const n = c.ouvertes + 1;
@@ -181,25 +248,35 @@ export function avancer(c: Coureur, niveau: Niveau, dt: number): Coureur {
   }
   if (x >= niveau.fin) return { ...suite, x: niveau.fin, y: 0, vy: 0, etat: 'arrive' };
 
-  // Les cauris : on les prend en passant dessus (ou en sautant, s'ils sont en l'air).
   for (const o of niveau.obstacles) {
-    if (o.genre !== 'cauri' || suite.pris.includes(o.x)) continue;
-    if (Math.abs(o.x - x) < 0.5 && (o.haut ? y > 0.8 : y < 0.8)) {
-      suite = { ...suite, cauris: suite.cauris + 1, pris: [...suite.pris, o.x] };
+    if (Math.abs(o.x - x) > 3) continue;
+    // Les cauris et les mangues : on les prend en passant dessus, ou en sautant s'ils sont en l'air.
+    if ((o.genre === 'cauri' || o.genre === 'mangue') && !suite.pris.includes(o.x)) {
+      if (Math.abs(o.x - x) < 0.5 && (o.haut ? y > 0.8 : y < 0.8)) {
+        const cauris = suite.cauris + (o.genre === 'cauri' ? 1 : 0);
+        const gagne = (o.genre === 'mangue' ? 1 : 0) + (cauris > suite.cauris && cauris % CAURIS_PAR_COEUR === 0 ? 1 : 0);
+        suite = { ...suite, cauris, pris: [...suite.pris, o.x], coeursGagnes: suite.coeursGagnes + gagne };
+      }
+    }
+    // Le tremplin : posé dessus, on rebondit très haut.
+    if (o.genre === 'tremplin' && y === 0 && Math.abs(o.x - x) < 0.4) {
+      suite = { ...suite, vy: ELAN * 1.45 };
     }
   }
 
-  // Un rocher heurté : on trébuche, on recule un peu.
+  // Un bloc heurté : on trébuche, on recule un peu.
   for (const o of niveau.obstacles) {
-    if (o.genre === 'rocher' && Math.abs(o.x - x) < 0.35 && y < HAUTEUR_ROCHER) {
+    if (o.genre !== 'bloc') continue;
+    const ox = xDuBloc(o, temps);
+    if (Math.abs(ox - x) < 0.35 && y < BLOCS[o.sorte].hauteur) {
       const { aide, aider } = echec(c, o.x);
-      if (aider) return { ...suite, x: o.x + 0.5, aide };
-      return { ...suite, x: o.x - 0.6, y: 0, vy: 0, etat: 'trebuche', attente: DUREE_TREBUCHE, aide };
+      if (aider) return { ...suite, x: ox + 0.5, aide };
+      return { ...suite, x: ox - 0.6, y: 0, vy: 0, etat: 'trebuche', attente: DUREE_TREBUCHE, aide };
     }
   }
 
   // Un trou sous les pieds : on tombe, puis on repart juste avant.
-  const trou = y === 0 ? trouSous(niveau, x) : null;
+  const trou = y === 0 && suite.vy <= 0 ? trouSous(niveau, x) : null;
   if (trou) {
     const { aide, aider } = echec(c, trou.x);
     // L'aide : un pont de lianes, on passe le trou d'un coup.
@@ -218,21 +295,45 @@ export function ouvrir(c: Coureur): Coureur {
 
 // ── La partie ───────────────────────────────────────────────────────────────
 
+/** On ne porte pas plus de cinq cœurs. */
+export const COEURS_MAX = 5;
+/** Trois bonnes réponses d'affilée donnent un bouclier. */
+export const SERIE_POUR_BOUCLIER = 3;
+
 export type Partie = {
   coeurs: number;
   justes: number;
   fautes: number;
-  /** La partie est finie : plus de cœur, ou le sommet atteint. */
+  /** Les bonnes réponses d'affilée. */
+  serie: number;
+  /** Le bouclier encaisse la prochaine faute : pas de cœur perdu. */
+  bouclier: boolean;
+  /** La partie est finie : plus de cœur. */
   finie: boolean;
 };
 
-export const PARTIE_NEUVE: Partie = { coeurs: COEURS, justes: 0, fautes: 0, finie: false };
+export const PARTIE_NEUVE: Partie = { coeurs: COEURS, justes: 0, fautes: 0, serie: 0, bouclier: false, finie: false };
 
+/**
+ * Une réponse à une barrière. La faute compte toujours (elle est dans le
+ * journal, et dans les fautes de l'aventure) ; le bouclier, lui, épargne le
+ * cœur — la barrière reste fermée jusqu'à la bonne réponse.
+ */
 export function repondre(p: Partie, correct: boolean): Partie {
   if (p.finie) return p;
-  if (correct) return { ...p, justes: p.justes + 1 };
+  if (correct) {
+    const serie = p.serie + 1;
+    return { ...p, justes: p.justes + 1, serie, bouclier: p.bouclier || serie % SERIE_POUR_BOUCLIER === 0 };
+  }
+  if (p.bouclier) return { ...p, fautes: p.fautes + 1, serie: 0, bouclier: false };
   const coeurs = p.coeurs - 1;
-  return { ...p, coeurs, fautes: p.fautes + 1, finie: coeurs <= 0 };
+  return { ...p, coeurs, fautes: p.fautes + 1, serie: 0, finie: coeurs <= 0 };
+}
+
+/** Un cœur gagné en route : une mangue, ou dix cauris. Jamais plus de cinq. */
+export function gagnerCoeur(p: Partie, combien = 1): Partie {
+  if (p.finie || combien <= 0) return p;
+  return { ...p, coeurs: Math.min(COEURS_MAX, p.coeurs + combien) };
 }
 
 /** La distance comptée : en mètres entiers, jamais plus que le sommet. */
@@ -290,5 +391,5 @@ export function melanger<T>(liste: T[], graine: number): T[] {
   return sortie;
 }
 
-/** Combien de questions tirer : une par barrière, plus une par cœur. */
-export const QUESTIONS_A_TIRER = PORTES + COEURS;
+/** Combien de questions tirer : une par barrière, et de quoi remplacer les fautes (les cœurs se regagnent). */
+export const QUESTIONS_A_TIRER = PORTES + 15;

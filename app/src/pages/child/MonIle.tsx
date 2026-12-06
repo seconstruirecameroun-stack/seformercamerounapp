@@ -20,10 +20,7 @@ import {
   ORDRE_DES_ZONES,
   POUVOIRS,
   ZONES,
-  MINUTES_DE_TRAVAIL_PAR_TICKET,
-  PLAFOND_DU_JOUR,
   cristauxDe,
-  gainDeSeance,
   ileGardeeValide,
   joursSansTravail,
   leconsAFinir,
@@ -51,9 +48,10 @@ import {
  * D'OÙ VIENT CHAQUE CHOSE :
  *   - les pouvoirs : ses leçons validées, rangées par matière, lues dans le
  *     même tableau de bord que sa page d'accueil ;
- *   - le ticket : les minutes où il a vraiment répondu aujourd'hui (ses
- *     réponses horodatées, sans les longues pauses), moins le temps déjà
- *     joué aujourd'hui ;
+ *   - le ticket, pour les VIDÉOS seulement : les minutes où il a vraiment
+ *     répondu aujourd'hui (ses réponses horodatées, sans les longues
+ *     pauses), moins le temps de vidéo déjà regardé aujourd'hui. L'île
+ *     elle-même est illimitée (choix du père, 6 décembre) ;
  *   - les cristaux : 10 par tranche de 15 minutes de séance depuis
  *     l'arrivée de l'île, moins ce que l'île porte — rien n'est stocké qui
  *     pourrait se gonfler ;
@@ -215,18 +213,21 @@ export default function MonIle() {
   const cases: Cases = useMemo(() => garde.cases.map((l) => l.split('')), [garde.cases]);
   const minutes = travail.data?.get(jour) ?? 0;
   const restantes = secondesRestantes(minutes, garde.secondesJouees);
-  const gagneesAujourdhui = gainDeSeance(minutes, 0).minutesDeJeu;
   const sansTravail = calcul ? joursSansTravail(calcul.bilan.dernierJour, jour) : 0;
   const sommeil = sommeilDe(sansTravail);
-  const peutJouer = restantes > 0 && sommeil !== 'endormie';
+  // L'île est illimitée dans la journée : seul le sommeil (des jours sans
+  // travail) la ferme. Le ticket ne sert plus qu'aux vidéos.
+  const peutJouer = sommeil !== 'endormie';
+  const peutRegarder = restantes > 0 && peutJouer;
+  const [videoJoue, setVideoJoue] = useState(false);
 
-  // Le ticket se consume pendant qu'on joue, et seulement là.
+  // Le ticket se consume pendant qu'une vidéo joue, et seulement là.
   useEffect(() => {
-    if (!peutJouer) return;
+    if (!videoJoue) return;
     const t = setInterval(() => setGarde((g) => ({ ...g, secondesJouees: g.secondesJouees + 1 })), 1000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [peutJouer]);
+  }, [videoJoue]);
 
   if (erreur || bord.error || travail.error) return <main className="mx-auto max-w-md p-4"><ErrorNote error={erreur ?? bord.error ?? travail.error} /></main>;
   if (!calcul || !bord.data || travail.isLoading) return <Loading label="On prépare ton île…" />;
@@ -261,7 +262,6 @@ export default function MonIle() {
   };
   const min = Math.floor(restantes / 60);
   const sec = String(restantes % 60).padStart(2, '0');
-  const plafondAtteint = gagneesAujourdhui >= PLAFOND_DU_JOUR;
 
   return (
     <main className="mx-auto max-w-md p-4 pb-24 font-kid">
@@ -278,8 +278,12 @@ export default function MonIle() {
 
       <div className="mt-3 flex items-center justify-between gap-2 rounded-[var(--radius-tile)] border border-line bg-white-warm px-3 py-2">
         <p className="text-kid-sm font-black tabular-nums">💎 {cristaux}</p>
-        <p className="text-kid-sm font-black tabular-nums" style={{ color: restantes > 60 ? 'var(--color-leaf)' : 'var(--color-clay-dark)' }}>
-          🎟️ {min}:{sec}
+        <p
+          className="text-kid-sm font-black tabular-nums"
+          style={{ color: restantes > 60 ? 'var(--color-leaf)' : 'var(--color-clay-dark)' }}
+          title="Ton temps de vidéo"
+        >
+          📺 {min}:{sec}
         </p>
         <p className="text-kid-xs font-bold text-ink-2">
           {sommeil === 'eveillee' ? '☀️ Île éveillée' : sommeil === 'somnolente' ? '🌙 Île somnolente' : '💤 Île endormie'}
@@ -341,19 +345,10 @@ export default function MonIle() {
           <div className="absolute inset-0 z-30 grid place-items-center rounded-[var(--radius-card)] bg-ink/35 p-5 will-change-transform">
             <div className="max-w-xs rounded-[var(--radius-card)] bg-white-warm p-4 text-center shadow-[var(--shadow-card)]">
               <p className="text-kid font-black">
-                {sommeil === 'endormie' ? 'Ton île dort.' : plafondAtteint ? 'Bravo pour aujourd’hui !' : 'Ton personnage se repose.'}
+                Ton île dort.
               </p>
-              <p className="mt-1 text-kid-sm font-bold text-ink-2">
-                {sommeil === 'endormie'
-                  ? 'Rien n’est perdu : une séance de travail la réveille.'
-                  : plafondAtteint
-                    ? 'Tu as joué tout ton temps du jour. Ton île t’attend demain.'
-                    : `Fais ${MINUTES_DE_TRAVAIL_PAR_TICKET} minutes de leçon pour gagner 10 minutes d’île.` +
-                      (minutes > 0 && minutes % MINUTES_DE_TRAVAIL_PAR_TICKET > 0
-                        ? ` Encore ${MINUTES_DE_TRAVAIL_PAR_TICKET - (minutes % MINUTES_DE_TRAVAIL_PAR_TICKET)} minutes !`
-                        : '')}
-              </p>
-              {plafondAtteint && sommeil !== 'endormie' ? null : aFinir ? (
+              <p className="mt-1 text-kid-sm font-bold text-ink-2">Rien n’est perdu : une séance de travail la réveille.</p>
+              {aFinir ? (
                 <div className="text-left">
                   <LeconAFinir lecon={aFinir} />
                   <button
@@ -456,7 +451,7 @@ export default function MonIle() {
 
       <section className="mt-3 rounded-[var(--radius-card)] border-2 border-line bg-white-warm p-3">
         <p className="text-kid-xs font-black tracking-wide text-clay-dark">🎒 MES ACTIVITÉS</p>
-        {!peutJouer ? <p className="text-kid-xs font-bold text-ink-2">Elles se jouent avec ton ticket. Gagne-en un en travaillant !</p> : null}
+        {!peutJouer ? <p className="text-kid-xs font-bold text-ink-2">Ton île dort : une séance de travail la réveille.</p> : null}
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -554,7 +549,7 @@ export default function MonIle() {
         />
       ) : null}
 
-      <MesVideos videos={videosDe(enfant.data?.first_name)} peutRegarder={peutJouer} min={min} sec={sec} />
+      <MesVideos videos={videosDe(enfant.data?.first_name)} peutRegarder={peutRegarder} min={min} sec={sec} onLecture={setVideoJoue} />
     </main>
   );
 }

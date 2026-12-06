@@ -33,7 +33,7 @@ export const GUIDE = 'Papa Ndolo';
 export const ETAPES_DU_GUIDE: Array<{ texte: string; cible: 'rien' | 'sable' | 'riviere' | 'ticket' | 'personnage' }> = [
   { texte: `Bienvenue sur ton île ! Je suis ${GUIDE}. Touche le sable pour marcher.`, cible: 'sable' },
   { texte: 'Tu vois la rivière ? Pour passer, il te faut un pouvoir. Tes leçons te le donnent.', cible: 'riviere' },
-  { texte: 'Ton ticket 🎟️ dit combien de temps tu peux jouer. 15 minutes de leçon = 10 minutes d’île.', cible: 'ticket' },
+  { texte: 'Ton île est à toi toute la journée ! Le compteur 📺 dit ton temps de vidéo : 15 minutes de leçon = 10 minutes de vidéo.', cible: 'ticket' },
   { texte: 'Touche ton personnage pour voir tes pouvoirs et tes objets. Bonne aventure !', cible: 'personnage' },
 ];
 

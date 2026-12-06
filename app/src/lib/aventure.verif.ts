@@ -4,7 +4,9 @@
  *   npx esbuild src/lib/aventure.verif.ts --bundle --platform=node --outfile=node_modules/.cache/aventure.verif.cjs --format=cjs --log-level=error && node node_modules/.cache/aventure.verif.cjs
  */
 import {
+  CAURIS_PAR_COEUR,
   COEURS,
+  COEURS_MAX,
   DEPART_AVENTURE,
   PARTIE_NEUVE,
   PORTES,
@@ -13,12 +15,14 @@ import {
   construireNiveau,
   debutDeSemaine,
   distanceDe,
+  gagnerCoeur,
   melanger,
   mondeDe,
   ouvrir,
   repondre,
   sauter,
   xDeLaPorte,
+  xDuBloc,
   type Coureur,
   type Niveau,
 } from './aventure';
@@ -70,13 +74,13 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
 
 // Le rocher et le trou.
 {
-  const rocher: Niveau = { obstacles: [{ genre: 'rocher', x: 6 }], fin: 5000 };
+  const rocher: Niveau = { obstacles: [{ genre: 'bloc', x: 6, sorte: 'rocher' }], fin: 5000 };
   const c = courir(DEPART_AVENTURE, rocher, 2);
   ok('un rocher heurté fait trébucher', c.etat === 'trebuche' || c.x < 6);
   const saute = courir(DEPART_AVENTURE, rocher, 3, (k) => (k.x > 5 && k.x < 5.3 ? sauter(k) : k));
   ok('un rocher sauté se passe', saute.x > 6.5);
 
-  const trou: Niveau = { obstacles: [{ genre: 'trou', x: 6, largeur: 1.8 }], fin: 5000 };
+  const trou: Niveau = { obstacles: [{ genre: 'trou', x: 6, largeur: 1.8, sorte: 'eau' }], fin: 5000 };
   let t = DEPART_AVENTURE;
   for (let i = 0; i < 200 && t.etat !== 'tombe'; i++) t = avancer(t, trou, DT);
   ok('un trou fait tomber', t.etat === 'tombe');
@@ -106,7 +110,7 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   ok('trente barrières', portes.length === PORTES && PORTES === 30);
   ok('le même tirage donne le même niveau', JSON.stringify(construireNiveau(42)) === JSON.stringify(niv));
   ok('aucun obstacle collé à une barrière', niv.obstacles.every((o) => o.genre === 'porte' || o.genre === 'cauri' || portes.every((p) => Math.abs(p.x - o.x) > 3)));
-  const sauts = niv.obstacles.filter((o) => o.genre === 'trou' || o.genre === 'rocher').map((o) => o.x);
+  const sauts = niv.obstacles.filter((o) => o.genre === 'trou' || o.genre === 'bloc' || o.genre === 'tremplin').map((o) => o.x);
   ok('jamais deux sauts trop serrés', sauts.every((x, i) => i === 0 || x - sauts[i - 1] >= 4));
   ok('trois mondes', mondeDe(0) === 0 && mondeDe(xDeLaPorte(10) + 1) === 1 && mondeDe(xDeLaPorte(20) + 1) === 2 && mondeDe(xDeLaPorte(30) + 1) === 2);
   ok('la forêt jusqu’à la dixième barrière', mondeDe(xDeLaPorte(10) - 1) === 0);
@@ -114,7 +118,7 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   // Un joueur parfait, qui saute tout et répond juste, arrive au sommet.
   let c = DEPART_AVENTURE;
   const pilote = (k: Coureur) => {
-    const devant = niv.obstacles.find((o) => (o.genre === 'trou' || o.genre === 'rocher') && o.x - k.x > 0 && o.x - k.x < 0.7);
+    const devant = niv.obstacles.find((o) => (o.genre === 'trou' || o.genre === 'bloc') && (o.genre === 'bloc' ? xDuBloc(o, k.temps) : o.x) - k.x > 0 && (o.genre === 'bloc' ? xDuBloc(o, k.temps) : o.x) - k.x < 0.7);
     return devant ? sauter(k) : k;
   };
   for (let i = 0; i < 200000 && c.etat !== 'arrive'; i++) {
@@ -135,6 +139,17 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   p = repondre(p, false);
   ok('trois fautes : l’aventure s’arrête', p.coeurs === 0 && p.finie && p.fautes === 3);
   ok('une partie finie ne bouge plus', repondre(p, true) === p);
+  ok('une partie finie ne regagne pas de cœur', gagnerCoeur(p) === p);
+
+  // Le bouclier : trois justes d'affilée, et la faute suivante ne coûte pas de cœur.
+  let b = repondre(repondre(repondre(PARTIE_NEUVE, true), true), true);
+  ok('trois justes d’affilée donnent un bouclier', b.bouclier && b.serie === 3);
+  b = repondre(b, false);
+  ok('le bouclier encaisse la faute', b.coeurs === COEURS && !b.bouclier && b.fautes === 1);
+  ok('la faute suivante coûte un cœur', repondre(b, false).coeurs === COEURS - 1);
+  ok('deux justes ne suffisent pas', !repondre(repondre(PARTIE_NEUVE, true), true).bouclier);
+  ok('un cœur gagné en route', gagnerCoeur(PARTIE_NEUVE).coeurs === COEURS + 1);
+  ok('jamais plus de cinq cœurs', gagnerCoeur(PARTIE_NEUVE, 9).coeurs === COEURS_MAX && COEURS_MAX === 5);
 }
 
 // La semaine.
@@ -152,6 +167,35 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   ok('le classement ne garde que la semaine', c[0].child_id === 'K' && c[0].distance === 420 && c[1].distance === 300);
   ok('à distance égale, le moins de fautes', c[0].fautes === 1);
   ok('un enfant sans essai est à zéro', classement([], '2026-11-29T23:00:00.000Z', ['B'])[0].distance === 0);
+}
+
+// Les bonus de vie.
+{
+  const m: Niveau = { obstacles: [{ genre: 'mangue', x: 4, haut: false }], fin: 5000 };
+  ok('une mangue dorée donne un cœur', courir(DEPART_AVENTURE, m, 2).coeursGagnes === 1);
+  const dix: Niveau = { obstacles: Array.from({ length: CAURIS_PAR_COEUR }, (_, i) => ({ genre: 'cauri' as const, x: 3 + i * 1.5, haut: false })), fin: 5000 };
+  const k = courir(DEPART_AVENTURE, dix, 6);
+  ok('dix cauris donnent un cœur', k.cauris === 10 && k.coeursGagnes === 1);
+  const t: Niveau = { obstacles: [{ genre: 'tremplin', x: 4 }], fin: 5000 };
+  let haut = 0;
+  let c = DEPART_AVENTURE;
+  for (let i = 0; i < 150; i++) {
+    c = avancer(c, t, DT);
+    haut = Math.max(haut, c.y);
+  }
+  ok('le tremplin fait sauter plus haut qu’un saut', haut > 2.5);
+}
+
+// Les blocs qui bougent.
+{
+  const s = { x: 10, sorte: 'serpent' as const };
+  ok('un serpent va et vient', xDuBloc(s, 0) !== xDuBloc(s, 1) && Math.abs(xDuBloc(s, 1) - 10) <= 1.2);
+  ok('un rocher ne bouge pas', xDuBloc({ x: 10, sorte: 'rocher' }, 3) === 10);
+  const niv = construireNiveau(7);
+  const sortes = new Set(niv.obstacles.flatMap((o) => (o.genre === 'bloc' ? [o.sorte] : o.genre === 'trou' ? ['trou-' + o.sorte] : [])));
+  ok('chaque monde a ses obstacles', sortes.size >= 7 && sortes.has('trou-crevasse') && sortes.has('trou-eau'));
+  ok('des mangues sur la route', niv.obstacles.some((o) => o.genre === 'mangue'));
+  ok('des tremplins sur la route', niv.obstacles.some((o) => o.genre === 'tremplin'));
 }
 
 ok('le mélange garde tout', melanger([1, 2, 3, 4, 5], 7).sort().join() === '1,2,3,4,5');
