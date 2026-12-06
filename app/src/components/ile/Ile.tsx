@@ -19,6 +19,7 @@ import {
   rangsDe,
   sousLaMer,
   sousLeBrouillard,
+  TERRES_DE_NOVEMBRE,
   zoneDe,
   zoneOuverte,
   type Cases,
@@ -94,6 +95,18 @@ export type Props = {
   rangsVus?: Rangs | null;
   onRangsVus?: (r: Rangs) => void;
   onPagePersonnage?: () => void;
+  /** Les trésors de l'archipel posés sur l'île. */
+  decorations?: Array<{ x: number; y: number; emoji: string }>;
+  /** Un trésor choisi, à poser : le prochain toucher le pose, au lieu de marcher. */
+  placement?: { emoji: string; nom: string } | null;
+  onPlacer?: (p: Position) => void;
+  /** Le frère ou la sœur en visite : son personnage, et ce qu'il dit. */
+  /** La part (en pour cent) des lanternes de novembre allumées : elle ouvre les terres de novembre. */
+  lanternes?: number;
+  /** La part déjà fêtée : une terre de novembre ouverte depuis se fête au retour. */
+  lanternesVues?: number;
+  onLanternesVues?: (n: number) => void;
+  visiteur?: { nom: string; apparence: Apparence; equipement: Equipement; energie: number; pos: Position; parole: string } | null;
 };
 
 type Dialogue =
@@ -102,7 +115,7 @@ type Dialogue =
 
 export default function Ile(props: Props) {
   const { cases, validees, cristaux, apparence, equipement, energie, sommeil, peutJouer, guideVu, onChange } = props;
-  const rangs = rangsDe(validees);
+  const rangs = { ...rangsDe(validees), novembre: props.lanternes ?? 0 };
   const [pos, setPos] = useState<Position>(DEPART);
   const [route, setRoute] = useState<Position[]>([]);
   const [message, setMessage] = useState(() => accueil(rangs));
@@ -161,6 +174,23 @@ export default function Ile(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rangs.batisseur, rangs.parole, rangs.mainVerte, rangs.explorateur]);
 
+  // Une terre de novembre qui s'ouvre sort de la mer, et on va la voir.
+  const lanternesAvant = useRef(props.lanternesVues ?? props.lanternes ?? 0);
+  useEffect(() => {
+    const n = props.lanternes ?? 0;
+    const avantN = lanternesAvant.current;
+    lanternesAvant.current = n;
+    props.onLanternesVues?.(n);
+    const neuve = TERRES_DE_NOVEMBRE.find((z) => (ZONES[z].lanternes ?? 0) <= n && (ZONES[z].lanternes ?? 0) > avantN);
+    if (neuve) {
+      setEffet({ p: ENTREES[neuve], n: Date.now() });
+      setEmergee({ zone: neuve, n: Date.now() });
+      setMessage(`🏮 Tes lanternes de novembre ont réveillé ${ZONES[neuve].nom.toLowerCase()} ! Elle sort de la mer. Va voir.`);
+      jouerSon('fete');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.lanternes]);
+
   function agir(p: Position) {
     const a = actionSur(cases, rangs, p);
     if (a.type === 'marcher') return;
@@ -184,6 +214,10 @@ export default function Ile(props: Props) {
 
   function toucher(p: Position) {
     if (!peutJouer || dialogue || fiche) return;
+    if (props.placement && props.onPlacer) {
+      props.onPlacer(p);
+      return;
+    }
     const manque = pouvoirQuiManque(rangs, p);
     if (manque) {
       jouerSon('faux');
@@ -199,6 +233,7 @@ export default function Ile(props: Props) {
       if (!o) return setMessage('Tu ne peux pas aller là d’ici.');
       jouerSon('faux');
       if (etape !== null) return;
+      if (!o.pouvoir) return setMessage(`${ZONES[o.zone].nom} barre la route. ${ZONES[o.zone].indice}`);
       return setDialogue({ type: 'pouvoir', pouvoir: o.pouvoir, rang: o.rang, ou: ENTREES[o.zone], par: ZONES[o.zone].nom });
     }
     viseRef.current = a.type === 'marcher' ? null : p;
@@ -236,6 +271,13 @@ export default function Ile(props: Props) {
         {c === 'T' ? <Temple x={x} y={y} /> : null}
         {c === 'c' || c === 'o' ? <Coffre x={x} y={y} ouvert={c === 'o'} /> : null}
         {c === 'p' ? <Porte x={x} y={y} ouverte={zoneOuverte('temple', rangs)} /> : null}
+        {(props.decorations ?? [])
+          .filter((d) => d.x === p.x && d.y === p.y)
+          .map((d) => (
+            <text key={d.emoji} x={x} y={y + 2} fontSize={30} textAnchor="middle">
+              {d.emoji}
+            </text>
+          ))}
         {effet && effet.p.x === p.x && effet.p.y === p.y ? <Etincelles key={effet.n} x={x} y={y} /> : null}
       </g>
     );
@@ -331,6 +373,31 @@ export default function Ile(props: Props) {
             <PersonnageIle apparence={apparence} equipement={equipement} energie={energie} marche={route.length > 0} dort={!peutJouer} />
           </g>
           <g pointerEvents="none">{ordre.filter((p) => p.x + p.y > pos.x + pos.y).map(objet)}</g>
+
+          {/* Le frère ou la sœur en visite : on le touche, il parle. */}
+          {props.visiteur ? (
+            <g
+              transform={`translate(${ecran(props.visiteur.pos).x} ${ecran(props.visiteur.pos).y})`}
+              className="cursor-pointer"
+              role="button"
+              aria-label={'Parler à ' + props.visiteur.nom}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (dialogue || fiche) return;
+                setMessage(props.visiteur!.parole);
+                jouerSon('etape');
+              }}
+            >
+              <rect x={-16} y={-58} width={32} height={62} fill="transparent" />
+              <PersonnageIle apparence={props.visiteur.apparence} equipement={props.visiteur.equipement} energie={props.visiteur.energie} />
+              <g transform="translate(0 -66)">
+                <rect x={-26} y={-11} width={52} height={16} rx={8} fill="#ffffff" stroke="#1f2937" strokeWidth={1.2} />
+                <text x={0} y={1} fontSize={10} fontWeight={800} textAnchor="middle" fill="#1f2937">
+                  {props.visiteur.nom}
+                </text>
+              </g>
+            </g>
+          ) : null}
 
           {/* Le brouillard du sommet, tant que l'Explorateur dort. */}
           {ordre.filter((p) => sousLeBrouillard(rangs, p)).map((p) => {
@@ -430,7 +497,10 @@ function camera(a: { x: number; y: number }, ensemble: boolean) {
 
 function accueil(r: Rangs): string {
   const z = prochaineZone(r);
-  return z ? 'Touche une case pour marcher. ' + ZONES[z].indice : 'Toute l’île est à toi ! Bâtis, plante, explore.';
+  if (z) return 'Touche une case pour marcher. ' + ZONES[z].indice;
+  // Les pouvoirs ont tout ouvert : ce sont les cours de novembre qui font grandir l'île.
+  const terre = TERRES_DE_NOVEMBRE.find((t) => !zoneOuverte(t, r));
+  return terre ? 'Ton île grandit encore ! ' + ZONES[terre].indice : 'Toute l’île est à toi ! Bâtis, plante, pêche, explore.';
 }
 
 /** Les pouvoirs, avec leur rang et ce qu'ils font. */

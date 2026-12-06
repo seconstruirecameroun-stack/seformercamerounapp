@@ -14,6 +14,7 @@ import Matiere from './pages/child/Matiere';
 import Composition from './pages/child/Composition';
 import Personnage from './pages/child/Personnage';
 import MonIle from './pages/child/MonIle';
+import Archipel from './pages/child/Archipel';
 import NouvelleComposition from './pages/parent/NouvelleComposition';
 
 /**
@@ -102,6 +103,15 @@ export default function App() {
           element={
             <RequireParent>
               <MonIle />
+            </RequireParent>
+          }
+        />
+        {/* L'archipel de novembre : la carte des cours du mois, depuis l'île. */}
+        <Route
+          path="/enfant/:childId/archipel"
+          element={
+            <RequireParent>
+              <Archipel />
             </RequireParent>
           }
         />

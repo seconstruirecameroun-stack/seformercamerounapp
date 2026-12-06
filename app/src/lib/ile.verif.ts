@@ -46,6 +46,9 @@ import {
   sommeilDe,
   zoneDe,
   zoneOuverte,
+  TERRES_DE_NOVEMBRE,
+  lanternesPour,
+  partDeNovembre,
 } from './ile';
 
 let ko = 0;
@@ -170,7 +173,28 @@ ok('le temps joué se retire', secondesRestantes(15, 420) === 180);
 ok('jamais de temps négatif', secondesRestantes(15, 900) === 0);
 ok('une île gardée intacte se relit', ileGardeeValide({ cases: CARTE, guideVu: true, jour: '2026-11-30', secondesJouees: 5 })?.guideVu === true);
 ok('une île trafiquée est refusée', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 7 ? l.replace('r', 'g') : l)) }) === null);
-ok('une île gardée avec une maison bâtie se relit', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 6 ? '~....~Hgggghg~' : l)) }) !== null);
+ok('une île gardée avec une maison bâtie se relit', ileGardeeValide({ cases: CARTE.map((l, y) => (y === 6 ? '~....~Hgggghg' + l.slice(13) : l)) }) !== null);
+{
+  // Une île gardée à 14 cases, avant les terres de novembre : la maison reste, l'île grandit.
+  const ancienne = CARTE.slice(0, 14).map((l, y) => (y === 13 ? '~'.repeat(14) : l.slice(0, 13) + '~')).map((l, y) => (y === 6 ? '~....~Hgggghg~' : l));
+  const relue = ileGardeeValide({ cases: ancienne });
+  ok('une île de 14 cases grandit en gardant sa maison', relue !== null && relue.cases.length === 20 && relue.cases[6][6] === 'H' && relue.cases[5][13] === '.');
+}
+{
+  const r = { ...rangsDe({ batisseur: 6, parole: 6, mainVerte: 6, explorateur: 6 }) };
+  ok('le grand marché dort sans lanterne', !zoneOuverte('marche', { ...r, novembre: 0 }));
+  // BRAYNE : 103 leçons de novembre. Le marché à 16, le mont Cameroun à 83.
+  ok('le marché demande 16 lanternes sur 103', lanternesPour('marche', 103) === 16 && !zoneOuverte('marche', { ...r, novembre: partDeNovembre(15, 103) }) && zoneOuverte('marche', { ...r, novembre: partDeNovembre(16, 103) }));
+  ok('le mont Cameroun demande 83 lanternes sur 103', lanternesPour('volcan', 103) === 83 && !zoneOuverte('volcan', { ...r, novembre: partDeNovembre(82, 103) }) && zoneOuverte('volcan', { ...r, novembre: partDeNovembre(83, 103) }));
+  ok('sans cours de novembre, rien ne s’ouvre par erreur', partDeNovembre(0, 0) === 0);
+  ok('une terre de novembre fermée dort sous la mer', sousLaMer({ ...r, novembre: 0 }, { x: 15, y: 3 }));
+  const tout = { ...r, novembre: 100 };
+  const cases = CARTE.map((l) => l.split(''));
+  const atteint = (p: { x: number; y: number }) => p.x === DEPART.x && p.y === DEPART.y ? true : chemin(cases, tout, DEPART, p) !== null;
+  ok('toutes les terres de novembre se rejoignent à pied', TERRES_DE_NOVEMBRE.every((z) => atteint(ENTREES[z])));
+  const o = obstacle(cases, { ...r, novembre: 0 }, DEPART, { x: 16, y: 4 });
+  ok('le chemin barré par une terre de novembre le dit', !!o && (TERRES_DE_NOVEMBRE as readonly string[]).includes(o.zone) && o.pouvoir === null);
+}
 
 // Les matières qui ne donnaient rien
 ok('l’ECM explore', pouvoirDeLaMatiere('ECM') === 'explorateur');

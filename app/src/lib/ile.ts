@@ -53,7 +53,23 @@ export function rangDe(leconsValidees: number): number {
   return SEUILS_DE_RANG.filter((s) => leconsValidees >= s).length;
 }
 
-export type Rangs = Record<Pouvoir, number>;
+/**
+ * Les rangs des pouvoirs, et la part des lanternes de novembre allumées, en
+ * pour cent (pour les terres de novembre). En pour cent, et pas en nombre :
+ * BRAYNE a cent leçons de novembre et KLEIN bien moins ; à nombre égal, l'un
+ * ouvrirait tout en une semaine et l'autre jamais.
+ */
+export type Rangs = Record<Pouvoir, number> & { novembre?: number };
+
+/** La part (en pour cent) des lanternes allumées. */
+export function partDeNovembre(allumees: number, total: number): number {
+  return total > 0 ? (allumees * 100) / total : 0;
+}
+
+/** Combien de lanternes il faut, sur `total`, pour réveiller une terre de novembre. */
+export function lanternesPour(z: Zone, total: number): number {
+  return Math.ceil(((ZONES[z].lanternes ?? 0) * total) / 100);
+}
 
 export function rangsDe(validees: Partial<Record<Pouvoir, number>>): Rangs {
   return {
@@ -159,44 +175,61 @@ export function sommeilDe(jours: number): Sommeil {
  * l'enfant sait, plus son île est grande.
  */
 export const CARTE = [
-  '~~~~~~~~~~~~~~',
-  '~tgtg~gcgggtg~',
-  '~gtgg~ggmgLgg~',
-  '~tggt~gTgggPg~',
-  '~gtgg~gggtggt~',
-  '~ttft~mpmtggg~',
-  '~....~hgggghg~',
-  '~....rgghgtgg~',
-  '~..~.~gPggggt~',
-  '~.h..mggmgggg~',
-  '~....mKgmghAg~',
-  '~..B.mgcmgggh~',
-  '~....mmmmtggg~',
-  '~~~~~~~~~~~~~~',
+  '~~~~~~~~~~~~~~~~~~~~',
+  '~tgtg~gcgggtg~tgghg~',
+  '~gtgg~ggmgLgg~gPggt~',
+  '~tggt~gTgggPg~ggcgg~',
+  '~gtgg~gggtggt~hggPg~',
+  '~ttft~mpmtggg.gtghg~',
+  '~....~hgggghg~gggtg~',
+  '~....rgghgtgg.ggtgt~',
+  '~..~.~gPggggt~tgggt~',
+  '~.h..mggmgggg~gghgc~',
+  '~....mKgmghAg~tgPgt~',
+  '~..B.mgcmgggh~tgggt~',
+  '~....mmmmtggg~tggtt~',
+  '~~.~~~~~~~~~~~~ggg~~',
+  '~.ggtgggmmmmg~tgggt~',
+  '~gPghgggmmcmg~gghPg~',
+  '~hgggtgggmmgg~tgcgt~',
+  '~tggcgggPgghg~ggggg~',
+  '~.tgg..gggtgg~tthtt~',
+  '~~~~~~~~~~~~~~~~~~~~',
 ];
 
 export type Zone =
   | 'plage' | 'village' | 'foret' | 'temple' | 'sommet'
-  | 'port' | 'riziere' | 'bibliotheque' | 'grotte' | 'phare';
+  | 'port' | 'riziere' | 'bibliotheque' | 'grotte' | 'phare'
+  // Les terres de novembre : elles s'ouvrent avec les lanternes de l'archipel.
+  | 'marche' | 'plantation' | 'cascade' | 'savane' | 'volcan';
 
 /** La zone de chaque case, même forme que la carte. */
 const ZONES_BRUTES = [
-  '00000000000000',
-  '02222044477770',
-  '02222044477770',
-  '02222033377770',
-  '02222033377770',
-  '02222013166660',
-  '00000011166660',
-  '00000111166660',
-  '00000011166660',
-  '05555888899990',
-  '05555888899990',
-  '05555888899990',
-  '05555888899990',
-  '00000000000000',
+  '00000000000000000000',
+  '02222044477770aaaaa0',
+  '02222044477770aaaaa0',
+  '02222033377770aaaaa0',
+  '02222033377770aaaaa0',
+  '0222201316666aaaaaa0',
+  '00000011166660aaaaa0',
+  '0000011116666bbbbbb0',
+  '00000011166660bbbbb0',
+  '05555888899990bbbbb0',
+  '05555888899990bbbbb0',
+  '05555888899990bbbbb0',
+  '05555888899990bbbbb0',
+  '00d000000000000ccc00',
+  '0ddddddeeeeee0ccccc0',
+  '0ddddddeeeeee0ccccc0',
+  '0ddddddeeeeee0ccccc0',
+  '0ddddddeeeeee0ccccc0',
+  '0ddddddeeeeee0ccccc0',
+  '00000000000000000000',
 ];
-const ZONE_DU_CHIFFRE: Zone[] = ['plage', 'village', 'foret', 'temple', 'sommet', 'port', 'riziere', 'bibliotheque', 'grotte', 'phare'];
+const ZONE_DU_CHIFFRE: Zone[] = [
+  'plage', 'village', 'foret', 'temple', 'sommet', 'port', 'riziere', 'bibliotheque', 'grotte', 'phare',
+  'marche', 'plantation', 'cascade', 'savane', 'volcan',
+];
 
 export type FicheZone = {
   nom: string;
@@ -206,6 +239,8 @@ export type FicheZone = {
   /** Comment elle se cache tant qu'elle est fermée : sous la mer, ou dans le brouillard. */
   cachee: 'non' | 'mer' | 'brouillard';
   indice: string;
+  /** Les terres de novembre : la part (en pour cent) des lanternes de l'archipel qu'il faut. */
+  lanternes?: number;
 };
 
 export const ZONES: Record<Zone, FicheZone> = {
@@ -219,7 +254,15 @@ export const ZONES: Record<Zone, FicheZone> = {
   bibliotheque: { nom: 'La bibliothèque', pouvoir: 'parole', rang: 2, cachee: 'mer', indice: 'Une bibliothèque dort sous la mer. Deviens Parole magique Forte en français ou en anglais !' },
   grotte: { nom: 'La grotte aux cristaux', pouvoir: 'explorateur', rang: 2, cachee: 'brouillard', indice: 'Une grotte se cache dans le brouillard. Deviens Explorateur Fort en histoire ou en géo !' },
   phare: { nom: 'Le phare', pouvoir: 'batisseur', rang: 3, cachee: 'mer', indice: 'Le phare attend un Maître Bâtisseur. Continue tes leçons de maths !' },
+  marche: { nom: 'Le grand marché', pouvoir: null, rang: 0, lanternes: 15, cachee: 'mer', indice: 'Le grand marché dort sous la mer. Allume des lanternes de novembre dans l’archipel !' },
+  plantation: { nom: 'La plantation de cacao', pouvoir: null, rang: 0, lanternes: 30, cachee: 'mer', indice: 'La plantation de cacao attend tes lanternes de novembre. Valide tes cours de novembre !' },
+  savane: { nom: 'La savane', pouvoir: null, rang: 0, lanternes: 45, cachee: 'mer', indice: 'La savane attend tes lanternes de novembre. Chaque cours de novembre validé en allume une !' },
+  cascade: { nom: 'La cascade', pouvoir: null, rang: 0, lanternes: 60, cachee: 'mer', indice: 'La cascade attend tes lanternes de novembre. Va dans l’archipel voir lesquelles !' },
+  volcan: { nom: 'Le mont Cameroun', pouvoir: null, rang: 0, lanternes: 80, cachee: 'mer', indice: 'Le mont Cameroun attend tes lanternes de novembre. C’est le sommet de ton île !' },
 };
+
+/** Les terres de novembre, dans l'ordre où elles sortent de la mer. */
+export const TERRES_DE_NOVEMBRE = ['marche', 'plantation', 'savane', 'cascade', 'volcan'] as const;
 
 /** L'ordre où l'île s'ouvre : les Apprentis d'abord, puis les Forts, puis le Maître. */
 export const ORDRE_DES_ZONES: Exclude<Zone, 'plage'>[] = [
@@ -231,11 +274,12 @@ export const DEPART: Position = { x: 2, y: 7 };
 export const TAILLE = CARTE.length;
 
 export function zoneDe(p: Position): Zone {
-  return ZONE_DU_CHIFFRE[Number(ZONES_BRUTES[p.y]?.[p.x] ?? 0)];
+  return ZONE_DU_CHIFFRE[parseInt(ZONES_BRUTES[p.y]?.[p.x] ?? '0', 16)];
 }
 
 export function zoneOuverte(z: Zone, r: Rangs): boolean {
-  const { pouvoir, rang } = ZONES[z];
+  const { pouvoir, rang, lanternes } = ZONES[z];
+  if (lanternes) return (r.novembre ?? 0) >= lanternes;
   return pouvoir === null || r[pouvoir] >= rang;
 }
 
@@ -314,7 +358,7 @@ export function chemin(cases: Cases, r: Rangs, de: Position, vers: Position): Po
  * première zone fermée qu'il rencontre. Null s'il n'y a pas d'obstacle de
  * pouvoir (un rocher, la mer).
  */
-export function obstacle(cases: Cases, r: Rangs, de: Position, vers: Position): { pouvoir: Pouvoir; rang: number; zone: Exclude<Zone, 'plage'> } | null {
+export function obstacle(cases: Cases, r: Rangs, de: Position, vers: Position): { pouvoir: Pouvoir | null; rang: number; zone: Exclude<Zone, 'plage'> } | null {
   const cle = (p: Position) => p.y * TAILLE + p.x;
   const praticable = (p: Position) => MARCHABLES.has(cases[p.y]?.[p.x] ?? '');
   const butPraticable = praticable(vers);
@@ -354,7 +398,7 @@ export function obstacle(cases: Cases, r: Rangs, de: Position, vers: Position): 
   for (const p of route) {
     const z = zoneDe(p);
     const { pouvoir, rang } = ZONES[z];
-    if (z !== 'plage' && pouvoir && !zoneOuverte(z, r)) return { pouvoir, rang, zone: z };
+    if (z !== 'plage' && (pouvoir || ZONES[z].lanternes) && !zoneOuverte(z, r)) return { pouvoir, rang, zone: z };
   }
   return null;
 }
@@ -434,6 +478,10 @@ export const PAROLES_D_HABITANTS = [
   'Tu as travaillé aujourd’hui ? Ça se voit, tu brilles !',
   'Il paraît qu’un coffre attend au sommet…',
   'Bon courage pour ta prochaine leçon !',
+  'As-tu vu l’archipel de novembre ? Ses lanternes attendent tes cours.',
+  'Mama Ngo achète les poissons au marché. Le poisson doré vaut cher !',
+  'On raconte que le mont Cameroun sort de la mer quand presque toutes les lanternes brillent…',
+  'Tes champs donnent une récolte chaque jour. N’oublie pas de passer !',
 ];
 
 // ── Le guidage ──────────────────────────────────────────────────────────────
@@ -449,6 +497,11 @@ export const ENTREES: Record<Exclude<Zone, 'plage'>, Position> = {
   bibliotheque: { x: 9, y: 3 },
   grotte: { x: 7, y: 9 },
   phare: { x: 9, y: 9 },
+  marche: { x: 13, y: 5 },
+  plantation: { x: 13, y: 7 },
+  cascade: { x: 16, y: 13 },
+  savane: { x: 2, y: 13 },
+  volcan: { x: 7, y: 14 },
 };
 
 /** Le pouvoir et le rang qui manquent pour une case, ou null si elle est ouverte. */
@@ -569,7 +622,21 @@ export type IleGardee = {
   secondesJouees: number;
   /** Les rangs que l'île a déjà fêtés : un pouvoir gagné pendant l'absence se fête au retour. */
   rangsVus: Rangs | null;
+  /** Les trésors de l'archipel posés sur l'île. */
+  decorations?: Decoration[];
+  /** Les poissons dans le seau, pas encore vendus. */
+  seau?: Record<string, number>;
+  /** Les poissons pêchés le jour `jour` : la pêche a une limite par jour. */
+  pechesDuJour?: number;
+  /** Le jour de la dernière récolte des champs. */
+  recolteLe?: string;
+  /** Les cristaux gagnés en vendant et en récoltant, en plus du travail. */
+  cristauxBonus?: number;
+  /** Les lanternes de novembre déjà fêtées sur l'île. */
+  lanternesVues?: number;
 };
+
+export type Decoration = { x: number; y: number; cle: string; emoji: string };
 
 export function ileGardeeValide(brut: unknown): IleGardee | null {
   const g = brut as Partial<IleGardee> | null;
@@ -578,6 +645,11 @@ export function ileGardeeValide(brut: unknown): IleGardee | null {
   // recopie dans la grande carte, pour garder ce qu'il y avait bâti.
   if (g.cases.length === 10 && g.cases.every((l) => typeof l === 'string' && l.length === 10)) {
     g.cases = CARTE.map((l, y) => (y < 9 ? g.cases![y].slice(0, 9) + l.slice(9) : l));
+  }
+  // Une île gardée à quatorze cases (avant les terres de novembre) : tout ce
+  // qu'il y avait bâti se recopie, les nouvelles terres s'ajoutent autour.
+  if (g.cases.length === 14 && g.cases.every((l) => typeof l === 'string' && l.length === 14)) {
+    g.cases = CARTE.map((l, y) => (y < 13 ? g.cases![y].slice(0, 13) + l.slice(13) : l));
   }
   if (g.cases.length !== TAILLE) return null;
   if (!g.cases.every((l, y) => typeof l === 'string' && l.length === TAILLE && [...l].every((c, x) => c === CARTE[y][x] || (CARTE[y][x] === 'h' && c === 'H') || (CARTE[y][x] === 'g' && c === 'F') || (CARTE[y][x] === 'c' && c === 'o'))))
@@ -591,6 +663,21 @@ export function ileGardeeValide(brut: unknown): IleGardee | null {
       g.rangsVus && (['batisseur', 'parole', 'mainVerte', 'explorateur'] as const).every((p) => typeof g.rangsVus![p] === 'number')
         ? g.rangsVus
         : null,
+    decorations: Array.isArray(g.decorations)
+      ? g.decorations.filter(
+          (d): d is Decoration =>
+            !!d && Number.isInteger(d.x) && Number.isInteger(d.y) && d.x >= 0 && d.y >= 0 && d.x < TAILLE && d.y < TAILLE &&
+            typeof d.cle === 'string' && typeof d.emoji === 'string',
+        )
+      : [],
+    seau:
+      g.seau && typeof g.seau === 'object'
+        ? Object.fromEntries(Object.entries(g.seau).filter(([, n]) => Number.isInteger(n) && (n as number) > 0)) as Record<string, number>
+        : {},
+    pechesDuJour: Number.isInteger(g.pechesDuJour) && g.pechesDuJour! >= 0 ? g.pechesDuJour : 0,
+    recolteLe: typeof g.recolteLe === 'string' ? g.recolteLe : '',
+    cristauxBonus: Number.isInteger(g.cristauxBonus) && g.cristauxBonus! >= 0 ? g.cristauxBonus : 0,
+    lanternesVues: Number.isInteger(g.lanternesVues) && g.lanternesVues! >= 0 ? g.lanternesVues : undefined,
   };
 }
 
