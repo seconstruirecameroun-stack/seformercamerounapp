@@ -99,22 +99,27 @@ export default function Aventure() {
   const lecons = useQuery({
     queryKey: ['aventure-lecons', enfant.data?.class_id],
     enabled: Boolean(enfant.data?.class_id),
-    queryFn: async (): Promise<LeconPourTirage[]> => {
+    queryFn: async (): Promise<Array<LeconPourTirage & { titre: string; matiere: string; date: string | null }>> => {
       const { data, error } = await supabase
         .from('lessons')
-        .select('id, taught_on, notions(id, status, items(id, level, status))')
+        .select('id, title, taught_on, subjects(label), notions(id, status, items(id, level, status))')
         .eq('status', 'approved')
         .eq('class_id', enfant.data!.class_id!);
       if (error) throw error;
       type Brut = {
         id: string;
+        title: string;
         taught_on: string | null;
+        subjects: { label: string } | { label: string }[] | null;
         notions: Array<{ id: string; status: string; items: Array<{ id: string; level: number; status: string }> | null }> | null;
       };
       return ((data ?? []) as unknown as Brut[])
         .filter((l) => (l.taught_on ?? '').startsWith(MOIS_EN_PRIORITE))
         .map((l) => ({
           id: l.id,
+          titre: l.title,
+          matiere: (Array.isArray(l.subjects) ? l.subjects[0]?.label : l.subjects?.label) ?? 'Autres cours',
+          date: l.taught_on,
           notions: (l.notions ?? [])
             .filter((n) => n.status === 'approved')
             .map((n) => ({ id: n.id, items: (n.items ?? []).filter((i) => i.status === 'approved') }))
@@ -162,6 +167,10 @@ export default function Aventure() {
   const finRaison = useRef<'coeurs' | 'sommet' | 'questions' | 'arret'>('arret');
 
   const rang = rangDeLaClasse(enfant.data?.classes);
+
+  // Chaque question, et le cours d'où elle vient : on le dit à l'enfant.
+  const coursDe = new Map<string, { titre: string; matiere: string; date: string | null }>();
+  for (const l of lecons.data ?? []) for (const n of l.notions) for (const i of n.items) coursDe.set(i.id, l);
 
   async function partir() {
     if (!lecons.data || !parentId || !childId) return;
@@ -521,6 +530,13 @@ export default function Aventure() {
           <p className="mb-2 text-kid-xs font-black tracking-wide text-clay-dark">
             🚧 BARRIÈRE {c.porte} · {nomDeBarriere(c.porte).toUpperCase()} : réponds juste pour passer
           </p>
+          {/* De quel cours vient la question : la matière, le titre, le jour. */}
+          {coursDe.get(item.id) ? (
+            <p className="mb-3 rounded-2xl border border-line bg-sand px-3 py-2 text-kid-sm font-bold leading-snug">
+              📘 {coursDe.get(item.id)!.matiere} · <b>« {coursDe.get(item.id)!.titre} »</b>
+              {coursDe.get(item.id)!.date ? <span className="text-ink-2"> · cours du {jourDuCours(coursDe.get(item.id)!.date!)}</span> : null}
+            </p>
+          ) : null}
           <ItemPlayer key={item.id} item={item} rang={rang} verrouille={corrige !== null} onRepondre={(r) => void repondu(r)} />
           {corrige && corrige.correct && partie.bouclier && partie.serie % 3 === 0 ? (
             <p className="mt-3 rounded-2xl bg-sky/60 px-3 py-2 text-kid-sm font-black">🛡️ Trois bonnes réponses d’affilée : tu gagnes un bouclier !</p>
@@ -772,4 +788,11 @@ function Bloc({ x, sorte, temps }: { x: number; sorte: SorteDeBloc; temps: numbe
       break;
   }
   return <g transform={`translate(${x} ${SOL})`}>{dessin}</g>;
+}
+
+/** « 19 novembre » : le jour du cours, comme le maître l'a donné. */
+function jourDuCours(iso: string): string {
+  const [, m, j] = iso.slice(0, 10).split('-').map(Number);
+  const mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  return `${j} ${mois[m - 1] ?? ''}`;
 }
