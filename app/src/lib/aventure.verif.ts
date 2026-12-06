@@ -20,6 +20,8 @@ import {
   sauter,
   xDeLaPorte,
   xDuBloc,
+  notionsARefaire,
+  questionDeLaMarche,
   type Coureur,
   type Niveau,
 } from './aventure';
@@ -183,6 +185,36 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
 }
 
 ok('le mélange garde tout', melanger([1, 2, 3, 4, 5], 7).sort().join() === '1,2,3,4,5');
+
+// Les notions à comprendre avant de repartir.
+{
+  // Deux notions de la leçon L (n1, n2), une de M (m1) ; chacune a les étapes 1 à 4.
+  const infos: Record<string, { notion: string; niveau: number; lecon: string }> = {};
+  for (const n of ['n1', 'n2', 'm1']) for (const v of [1, 2, 3, 4]) infos[`${n}-${v}`] = { notion: n, niveau: v, lecon: n[0] === 'm' ? 'M' : 'L' };
+  const info = (i: string) => infos[i];
+  const marches = () => [1, 2, 3, 4];
+  let m = 0;
+  const r = (item_id: string, correct: boolean) => ({ item_id, correct, created_at: `2026-12-06T10:${String(m++).padStart(2, '0')}:00Z` });
+  const pendant = [r('m1-2', false), r('n1-3', true), r('n2-1', false), r('m1-4', false), r('x', false)];
+  const vide = notionsARefaire(pendant, [], info, marches);
+  ok('les notions ratées, dans l’ordre, une fois chacune', vide.map((n) => n.notion).join() === 'm1,n2');
+  ok('on commence à la marche la plus facile', vide.every((n) => n.marche === 0 && !n.comprise));
+  ok('une aventure sans faute ne demande rien', notionsARefaire([r('n1-1', true)], [], info, marches).length === 0);
+  const montee = [r('m1-1', true), r('m1-2', true), r('m1-3', true), r('m1-4', true)];
+  const apres = notionsARefaire(pendant, montee, info, marches);
+  ok('les quatre marches montées : la notion est comprise', apres[0].comprise);
+  ok('l’autre notion reste à comprendre', !apres[1].comprise);
+  const chute = [r('m1-1', true), r('m1-2', true), r('m1-3', false)];
+  ok('une faute fait redescendre d’une marche', notionsARefaire(pendant, chute, info, marches)[0].marche === 1);
+  ok('une question trop facile ne fait pas monter', notionsARefaire(pendant, [r('m1-1', true), r('m1-1', true)], info, marches)[0].marche === 1);
+  ok('les réponses d’une autre notion ne comptent pas', notionsARefaire(pendant, [r('n1-1', true), r('n1-2', true)], info, marches)[1].marche === 0);
+  const puisFaute = [...montee, r('m1-4', false)];
+  ok('une notion comprise le reste', notionsARefaire(pendant, puisFaute, info, marches)[0].comprise);
+  const items = [{ id: 'a', level: 1 }, { id: 'b', level: 1 }, { id: 'c', level: 2 }];
+  ok('la question est de la bonne étape', questionDeLaMarche(items, 2, null, () => 0.5)?.id === 'c');
+  ok('pas deux fois de suite la même question', questionDeLaMarche(items, 1, 'a', () => 0)?.id === 'b');
+  ok('une seule question à l’étape : elle revient', questionDeLaMarche(items, 2, 'c', () => 0)?.id === 'c');
+}
 
 if (echecs.length) throw new Error('Aventure :\n  ✗ ' + echecs.join('\n  ✗ '));
 console.log('Aventure : tout est juste.');

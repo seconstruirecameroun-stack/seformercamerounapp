@@ -21,7 +21,9 @@ import {
   debutDeSemaine,
   distanceDe,
   BLOCS,
+  notionsARefaire,
   xDuBloc,
+  type ReponseDatee,
   type SorteDeBloc,
   type SorteDeTrou,
   meilleur,
@@ -39,6 +41,7 @@ import {
 import { usePersonnage } from '../../components/avatar/personnage';
 import PersonnageIle from '../../components/ile/PersonnageIle';
 import ItemPlayer, { type Reponse } from '../../components/items/ItemPlayer';
+import Comprendre from '../../components/aventure/Comprendre';
 import { ErrorNote, Loading } from '../../components/ui';
 import type { ItemRow } from '../../types/db';
 
@@ -142,6 +145,35 @@ export default function Aventure() {
     },
   });
 
+  // Les notions à comprendre : celles des questions ratées à la dernière
+  // aventure. Tant qu'elles ne sont pas comprises (toutes leurs marches
+  // montées, de la plus facile à la plus difficile), on ne repart pas.
+  const dette = useQuery({
+    queryKey: ['aventure-a-refaire', childId],
+    enabled: Boolean(childId),
+    queryFn: async (): Promise<{ pendant: ReponseDatee[]; apres: ReponseDatee[] }> => {
+      const derniere = await supabase
+        .from('aventures')
+        .select('fautes, created_at, updated_at')
+        .eq('child_id', childId!)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (derniere.error) throw derniere.error;
+      const a = derniere.data as { fautes: number; created_at: string; updated_at: string } | null;
+      if (!a || a.fautes === 0) return { pendant: [], apres: [] };
+      // La dernière réponse s'écrit juste avant la mise à jour de l'aventure.
+      const bout = new Date(new Date(a.updated_at).getTime() + 5000).toISOString();
+      const [pendant, apres] = await Promise.all([
+        supabase.from('attempts').select('item_id, correct, created_at').eq('child_id', childId!).gte('created_at', a.created_at).lte('created_at', bout).limit(200),
+        supabase.from('attempts').select('item_id, correct, created_at').eq('child_id', childId!).gt('created_at', bout).order('created_at').limit(2000),
+      ]);
+      if (pendant.error) throw pendant.error;
+      if (apres.error) throw apres.error;
+      return { pendant: (pendant.data ?? []) as ReponseDatee[], apres: (apres.data ?? []) as ReponseDatee[] };
+    },
+  });
+
   // ── La partie ─────────────────────────────────────────────────────────────
   const [phase, setPhase] = useState<Phase>('accueil');
   const [niveau, setNiveau] = useState<Niveau | null>(null);
@@ -159,10 +191,24 @@ export default function Aventure() {
 
   // Chaque question, et le cours d'où elle vient : on le dit à l'enfant.
   const coursDe = new Map<string, { titre: string; matiere: string; date: string | null }>();
-  for (const l of lecons.data ?? []) for (const n of l.notions) for (const i of n.items) coursDe.set(i.id, l);
+  const infoDe = new Map<string, { notion: string; niveau: number; lecon: string }>();
+  const marchesDe = new Map<string, number[]>();
+  for (const l of lecons.data ?? [])
+    for (const n of l.notions) {
+      marchesDe.set(n.id, n.items.map((i) => i.level));
+      for (const i of n.items) {
+        coursDe.set(i.id, l);
+        infoDe.set(i.id, { notion: n.id, niveau: i.level, lecon: l.id });
+      }
+    }
+  const aRefaire = dette.data
+    ? notionsARefaire(dette.data.pendant, dette.data.apres, (i) => infoDe.get(i), (n) => marchesDe.get(n) ?? [])
+    : [];
+  const bloquee = aRefaire.some((c) => !c.comprise);
+  const leconParId = new Map((lecons.data ?? []).map((l) => [l.id, l]));
 
   async function partir() {
-    if (!lecons.data || !parentId || !childId) return;
+    if (!lecons.data || !parentId || !childId || bloquee) return;
     setErreur(null);
     setPhase('prepare');
     try {
@@ -206,7 +252,10 @@ export default function Aventure() {
       })
       .eq('id', essaiId.current);
     if (error) setErreur(error);
-    if (finie) void client.invalidateQueries({ queryKey: ['aventures'] });
+    if (finie) {
+      void client.invalidateQueries({ queryKey: ['aventures'] });
+      void client.invalidateQueries({ queryKey: ['aventure-a-refaire', childId] });
+    }
   }
 
   function terminer(raison: typeof finRaison.current, p: Partie) {
@@ -293,7 +342,7 @@ export default function Aventure() {
   }
 
   if (enfant.error || lecons.error) return <main className="mx-auto max-w-md p-4"><ErrorNote error={enfant.error ?? lecons.error} /></main>;
-  if (!enfant.data || !calcul || lecons.isLoading) return <Loading label="On prépare l’aventure…" />;
+  if (!enfant.data || !calcul || lecons.isLoading || dette.isLoading) return <Loading label="On prépare l’aventure…" />;
 
   const prenom = enfant.data.first_name;
   const noms = new Map([[childId!, prenom], ...(frere ? [[frere.id, frere.first_name] as [string, string]] : [])]);
@@ -331,7 +380,7 @@ export default function Aventure() {
               {partie.justes > 1 ? 's' : ''} · {partie.fautes} faute{partie.fautes > 1 ? 's' : ''} · 🐚 {c.cauris}
             </p>
             {partie.fautes > 0 ? (
-              <p className="mt-2 text-kid-xs font-bold text-ink-2">Les questions ratées reviendront dans tes leçons : c’est là qu’on les apprend.</p>
+              <p className="mt-2 text-kid-xs font-bold text-ink-2">Avant de repartir, comprends bien les notions de tes fautes : on les reprend juste en dessous.</p>
             ) : null}
           </section>
         ) : (
@@ -372,7 +421,21 @@ export default function Aventure() {
 
         {erreur ? <ErrorNote error={erreur} /> : null}
 
-        {(lecons.data ?? []).length === 0 ? (
+        {dette.error ? <ErrorNote error={dette.error} /> : null}
+
+        {aRefaire.length > 0 && phase !== 'prepare' && parentId ? (
+          // Avant de rejouer : les notions des questions ratées, comprises pour de bon.
+          <Comprendre
+            childId={childId!}
+            parentId={parentId}
+            rang={rang}
+            notions={aRefaire}
+            lecons={leconParId}
+            relire={() => dette.refetch()}
+          />
+        ) : null}
+
+        {bloquee ? null : (lecons.data ?? []).length === 0 ? (
           <p className="text-center text-kid-sm font-bold text-ink-2">Pas encore de questions de novembre pour ta classe.</p>
         ) : (
           <button

@@ -362,3 +362,92 @@ export function melanger<T>(liste: T[], graine: number): T[] {
 
 /** Combien de questions tirer : une par barrière, plus une par cœur. */
 export const QUESTIONS_A_TIRER = PORTES + COEURS;
+
+// ── Les notions à comprendre avant de repartir ──────────────────────────────
+
+/**
+ * Une faute à une barrière renvoie à la notion. Le père l'a voulu (6 décembre) :
+ * avant de rejouer, l'enfant COMPREND chaque notion dont il a raté une
+ * question. Il ne refait pas toute la leçon : il lit la notion expliquée
+ * simplement, puis il monte ses marches, de la question la plus facile
+ * (étape 1) à la plus difficile (étape 4).
+ *
+ *   Juste à la marche où il est (ou plus haut) : il monte d'une marche.
+ *   Faux : il redescend d'une marche, et la notion lui est réexpliquée
+ *   autrement.
+ *
+ * La notion est comprise quand la dernière marche est passée ; elle le reste.
+ * Tant qu'une notion n'est pas comprise, l'aventure reste fermée.
+ *
+ * Rien n'est gardé à part : les fautes sont les réponses fausses données
+ * pendant la dernière aventure (entre son départ et sa dernière mise à jour),
+ * et la montée se lit dans les réponses données depuis — ici ou dans les
+ * leçons. Le même compte se retrouve donc sur tous les téléphones.
+ */
+
+export type ReponseDatee = { item_id: string; correct: boolean; created_at: string };
+
+export type InfoQuestion = { notion: string; niveau: number; lecon: string };
+
+export type NotionARefaire = {
+  notion: string;
+  lecon: string;
+  /** Les étapes que la notion a, de la plus facile à la plus difficile. */
+  marches: number[];
+  /** L'indice de la marche à monter ; égal à marches.length une fois comprise. */
+  marche: number;
+  comprise: boolean;
+};
+
+/**
+ * Les notions à comprendre, dans l'ordre où elles ont été ratées.
+ *
+ * `pendant` : les réponses de la dernière aventure. `apres` : celles données
+ * depuis, dans n'importe quel ordre. `infoDe` dit de quelle notion, de quelle
+ * étape et de quelle leçon vient chaque question ; une question inconnue est
+ * ignorée. `marchesDe` donne les étapes qu'une notion a.
+ */
+export function notionsARefaire(
+  pendant: ReponseDatee[],
+  apres: ReponseDatee[],
+  infoDe: (item: string) => InfoQuestion | undefined,
+  marchesDe: (notion: string) => number[],
+): NotionARefaire[] {
+  const parDate = (a: ReponseDatee, b: ReponseDatee) => a.created_at.localeCompare(b.created_at);
+  const ratees: InfoQuestion[] = [];
+  for (const r of [...pendant].sort(parDate)) {
+    const info = infoDe(r.item_id);
+    if (!r.correct && info && !ratees.some((x) => x.notion === info.notion)) ratees.push(info);
+  }
+  const suite = [...apres].sort(parDate);
+  return ratees
+    .map(({ notion, lecon }) => {
+      const marches = [...new Set(marchesDe(notion))].sort((a, b) => a - b);
+      let marche = 0;
+      for (const r of suite) {
+        if (marche >= marches.length) break; // comprise : elle le reste
+        const info = infoDe(r.item_id);
+        if (info?.notion !== notion) continue;
+        if (r.correct) {
+          if (info.niveau >= marches[marche]) marche += 1;
+        } else {
+          marche = Math.max(0, marche - 1);
+        }
+      }
+      return { notion, lecon, marches, marche, comprise: marche >= marches.length };
+    })
+    .filter((n) => n.marches.length > 0);
+}
+
+/** La question à poser à la marche où l'enfant est : une de cette étape, pas celle qu'on vient de poser. */
+export function questionDeLaMarche<I extends { id: string; level: number }>(
+  items: I[],
+  niveau: number,
+  derniere: string | null,
+  hasardDe: () => number,
+): I | null {
+  const ici = items.filter((i) => i.level === niveau);
+  const autres = ici.filter((i) => i.id !== derniere);
+  const choix = autres.length ? autres : ici;
+  return choix.length ? choix[Math.floor(hasardDe() * choix.length)] : null;
+}
