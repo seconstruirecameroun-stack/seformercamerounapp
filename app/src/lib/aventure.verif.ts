@@ -4,9 +4,7 @@
  *   npx esbuild src/lib/aventure.verif.ts --bundle --platform=node --outfile=node_modules/.cache/aventure.verif.cjs --format=cjs --log-level=error && node node_modules/.cache/aventure.verif.cjs
  */
 import {
-  CAURIS_PAR_COEUR,
   COEURS,
-  COEURS_MAX,
   DEPART_AVENTURE,
   PARTIE_NEUVE,
   PORTES,
@@ -15,7 +13,6 @@ import {
   construireNiveau,
   debutDeSemaine,
   distanceDe,
-  gagnerCoeur,
   melanger,
   mondeDe,
   ouvrir,
@@ -139,17 +136,10 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   p = repondre(p, false);
   ok('trois fautes : l’aventure s’arrête', p.coeurs === 0 && p.finie && p.fautes === 3);
   ok('une partie finie ne bouge plus', repondre(p, true) === p);
-  ok('une partie finie ne regagne pas de cœur', gagnerCoeur(p) === p);
-
-  // Le bouclier : trois justes d'affilée, et la faute suivante ne coûte pas de cœur.
-  let b = repondre(repondre(repondre(PARTIE_NEUVE, true), true), true);
-  ok('trois justes d’affilée donnent un bouclier', b.bouclier && b.serie === 3);
-  b = repondre(b, false);
-  ok('le bouclier encaisse la faute', b.coeurs === COEURS && !b.bouclier && b.fautes === 1);
-  ok('la faute suivante coûte un cœur', repondre(b, false).coeurs === COEURS - 1);
-  ok('deux justes ne suffisent pas', !repondre(repondre(PARTIE_NEUVE, true), true).bouclier);
-  ok('un cœur gagné en route', gagnerCoeur(PARTIE_NEUVE).coeurs === COEURS + 1);
-  ok('jamais plus de cinq cœurs', gagnerCoeur(PARTIE_NEUVE, 9).coeurs === COEURS_MAX && COEURS_MAX === 5);
+  // Trois cœurs pour tout le parcours : de bonnes réponses ne les rendent pas.
+  const q = repondre(repondre(repondre(repondre(repondre(PARTIE_NEUVE, false), true), true), true), false);
+  ok('les justes ne rendent pas de cœur', q.coeurs === COEURS - 2 && q.fautes === 2);
+  ok('trois cœurs au départ', COEURS === 3);
 }
 
 // La semaine.
@@ -169,13 +159,8 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   ok('un enfant sans essai est à zéro', classement([], '2026-11-29T23:00:00.000Z', ['B'])[0].distance === 0);
 }
 
-// Les bonus de vie.
+// Le tremplin.
 {
-  const m: Niveau = { obstacles: [{ genre: 'mangue', x: 4, haut: false }], fin: 5000 };
-  ok('une mangue dorée donne un cœur', courir(DEPART_AVENTURE, m, 2).coeursGagnes === 1);
-  const dix: Niveau = { obstacles: Array.from({ length: CAURIS_PAR_COEUR }, (_, i) => ({ genre: 'cauri' as const, x: 3 + i * 1.5, haut: false })), fin: 5000 };
-  const k = courir(DEPART_AVENTURE, dix, 6);
-  ok('dix cauris donnent un cœur', k.cauris === 10 && k.coeursGagnes === 1);
   const t: Niveau = { obstacles: [{ genre: 'tremplin', x: 4 }], fin: 5000 };
   let haut = 0;
   let c = DEPART_AVENTURE;
@@ -194,7 +179,6 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   const niv = construireNiveau(7);
   const sortes = new Set(niv.obstacles.flatMap((o) => (o.genre === 'bloc' ? [o.sorte] : o.genre === 'trou' ? ['trou-' + o.sorte] : [])));
   ok('chaque monde a ses obstacles', sortes.size >= 7 && sortes.has('trou-crevasse') && sortes.has('trou-eau'));
-  ok('des mangues sur la route', niv.obstacles.some((o) => o.genre === 'mangue'));
   ok('des tremplins sur la route', niv.obstacles.some((o) => o.genre === 'tremplin'));
 }
 

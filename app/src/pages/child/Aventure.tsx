@@ -9,9 +9,7 @@ import { jouerSon } from '../../lib/sons';
 import { MOIS_EN_PRIORITE } from '../../lib/ile';
 import { tirerQuestions, type LeconPourTirage } from '../../lib/composition';
 import {
-  CAURIS_PAR_COEUR,
   COEURS,
-  COEURS_MAX,
   DEPART_AVENTURE,
   MONDES,
   PARTIE_NEUVE,
@@ -22,7 +20,6 @@ import {
   construireNiveau,
   debutDeSemaine,
   distanceDe,
-  gagnerCoeur,
   BLOCS,
   xDuBloc,
   type SorteDeBloc,
@@ -152,16 +149,8 @@ export default function Aventure() {
   const [qi, setQi] = useState(0);
   const [partie, setPartie] = useState<Partie>(PARTIE_NEUVE);
   const [corrige, setCorrige] = useState<Reponse | null>(null);
-  /** La dernière faute a été encaissée par le bouclier. */
-  const [protege, setProtege] = useState(false);
   const [erreur, setErreur] = useState<unknown>(null);
   const [, setImage] = useState(0);
-  /** Une bulle qui annonce un bonus : cœur gagné, bouclier. */
-  const [bulle, setBulle] = useState<string | null>(null);
-  const annoncer = (t: string) => {
-    setBulle(t);
-    window.setTimeout(() => setBulle((b) => (b === t ? null : b)), 2200);
-  };
   const coureur = useRef<Coureur>(DEPART_AVENTURE);
   const essaiId = useRef<string | null>(null);
   const finRaison = useRef<'coeurs' | 'sommet' | 'questions' | 'arret'>('arret');
@@ -238,12 +227,6 @@ export default function Aventure() {
       const c0 = coureur.current;
       const c = avancer(c0, niveau, dt);
       if (c.cauris > c0.cauris) jouerSon('piece');
-      if (c.coeursGagnes > c0.coeursGagnes) {
-        // Une mangue dorée, ou dix cauris : un cœur de plus.
-        setPartie((p) => gagnerCoeur(p, c.coeursGagnes - c0.coeursGagnes));
-        jouerSon('coffre');
-        annoncer('+1 ❤️');
-      }
       if (c.etat === 'tombe' && c0.etat !== 'tombe') jouerSon('faux');
       coureur.current = c;
       setImage((n) => n + 1);
@@ -284,7 +267,6 @@ export default function Aventure() {
     setCorrige(r);
     jouerSon(r.correct ? 'juste' : 'faux');
     const p = repondre(partie, r.correct);
-    setProtege(!r.correct && partie.bouclier);
     setPartie(p);
     try {
       // Les réponses comptent comme en révision : le choix du père, comme en composition.
@@ -359,11 +341,7 @@ export default function Aventure() {
             </p>
             <p className="mt-2 text-kid-sm font-bold leading-snug text-ink-2">
               Une barrière bloque la route ? Réponds juste à la question de ton cours de novembre pour l’ouvrir. Une faute coûte un cœur : tu en as{' '}
-              {COEURS} au départ.
-            </p>
-            <p className="mt-2 text-kid-sm font-bold leading-snug text-ink-2">
-              Gagne des cœurs en route ({COEURS_MAX} au plus) : 🥭 la mangue dorée en donne un, 🐚 dix cauris aussi. Et trois bonnes réponses d’affilée donnent un 🛡️ bouclier
-              qui te protège de la faute suivante.
+              {COEURS} pour tout le parcours. Réfléchis bien avant de répondre !
             </p>
           </section>
         )}
@@ -427,13 +405,10 @@ export default function Aventure() {
         <span aria-label={`${partie.coeurs} cœurs`}>
           {'❤️'.repeat(partie.coeurs)}
           {'🤍'.repeat(Math.max(0, COEURS - partie.coeurs))}
-          {partie.bouclier ? '🛡️' : ''}
         </span>
         <span className="tabular-nums">{distanceDe(c, niveau)} m</span>
         <span className="tabular-nums">🚧 {c.ouvertes}/{PORTES}</span>
-        <span className="tabular-nums" title={`Encore ${CAURIS_PAR_COEUR - (c.cauris % CAURIS_PAR_COEUR)} cauris pour un cœur`}>
-          🐚 {c.cauris % CAURIS_PAR_COEUR}/{CAURIS_PAR_COEUR}
-        </span>
+        <span className="tabular-nums">🐚 {c.cauris}</span>
       </header>
 
       <div
@@ -466,14 +441,6 @@ export default function Aventure() {
                 <g key={'p' + i} transform={`translate(${versEcran(o.x)} ${SOL})`}>
                   <rect x={-14} y={-8} width={28} height={8} rx={3} fill="#16a34a" stroke="#14532d" strokeWidth={1.5} />
                   <path d="M-12,-8 q4,-6 8,0 q4,-6 8,0 q4,-6 8,0" stroke="#86efac" strokeWidth={2} fill="none" />
-                </g>
-              );
-            if (o.genre === 'mangue' && !c.pris.includes(o.x))
-              return (
-                <g key={'m' + i} transform={`translate(${versEcran(o.x)} ${SOL - (o.haut ? 1.4 : 0.45) * PX})`}>
-                  <circle r={11} fill="#fde047" opacity={0.45} />
-                  <ellipse rx={7} ry={9} fill="#f59e0b" stroke="#b45309" strokeWidth={1.5} transform="rotate(20)" />
-                  <path d="M1,-9 q3,-4 7,-3" stroke="#15803d" strokeWidth={2} fill="none" />
                 </g>
               );
             if (o.genre === 'cauri' && !c.pris.includes(o.x))
@@ -518,11 +485,6 @@ export default function Aventure() {
             Touche l’écran pour sauter !
           </p>
         ) : null}
-        {bulle ? (
-          <p className="pointer-events-none absolute inset-x-0 top-8 text-center text-kid-xl font-black text-white-warm drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)]">
-            {bulle}
-          </p>
-        ) : null}
       </div>
 
       {phase === 'question' && item ? (
@@ -538,12 +500,6 @@ export default function Aventure() {
             </p>
           ) : null}
           <ItemPlayer key={item.id} item={item} rang={rang} verrouille={corrige !== null} onRepondre={(r) => void repondu(r)} />
-          {corrige && corrige.correct && partie.bouclier && partie.serie % 3 === 0 ? (
-            <p className="mt-3 rounded-2xl bg-sky/60 px-3 py-2 text-kid-sm font-black">🛡️ Trois bonnes réponses d’affilée : tu gagnes un bouclier !</p>
-          ) : null}
-          {corrige && !corrige.correct && protege ? (
-            <p className="mt-3 rounded-2xl bg-sky/60 px-3 py-2 text-kid-sm font-black">🛡️ Ton bouclier t’a protégé : pas de cœur perdu. Encore une question !</p>
-          ) : null}
           {corrige ? (
             <button
               type="button"
