@@ -106,7 +106,19 @@ export type Props = {
   /** La part déjà fêtée : une terre de novembre ouverte depuis se fête au retour. */
   lanternesVues?: number;
   onLanternesVues?: (n: number) => void;
-  visiteur?: { nom: string; apparence: Apparence; equipement: Equipement; energie: number; pos: Position; parole: string } | null;
+  visiteur?: {
+    nom: string;
+    apparence: Apparence;
+    equipement: Equipement;
+    energie: number;
+    pos: Position;
+    parole: string;
+    /** Il est sur son île en ce moment : il marche ici comme il marche chez lui. */
+    enDirect?: boolean;
+    marche?: boolean;
+  } | null;
+  /** Chaque pas de l'enfant, pour que son frère le voie marcher en direct. */
+  onBouge?: (pos: Position, marche: boolean) => void;
 };
 
 type Dialogue =
@@ -138,6 +150,13 @@ export default function Ile(props: Props) {
     setEtape(null);
     props.onGuideVu();
   };
+
+  // Chaque pas se dit au-dehors : le frère sur son île le voit marcher.
+  const marcheEnCours = route.length > 0;
+  useEffect(() => {
+    props.onBouge?.(pos, marcheEnCours);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos.x, pos.y, marcheEnCours]);
 
   // Le personnage marche une case à la fois ; arrivé, il agit.
   useEffect(() => {
@@ -377,7 +396,11 @@ export default function Ile(props: Props) {
           {/* Le frère ou la sœur en visite : on le touche, il parle. */}
           {props.visiteur ? (
             <g
-              transform={`translate(${ecran(props.visiteur.pos).x} ${ecran(props.visiteur.pos).y})`}
+              style={{
+                transform: `translate(${ecran(props.visiteur.pos).x}px, ${ecran(props.visiteur.pos).y}px)`,
+                // En direct, il glisse de case en case au pas de son frère.
+                transition: props.visiteur.enDirect ? 'transform 210ms linear' : undefined,
+              }}
               className="cursor-pointer"
               role="button"
               aria-label={'Parler à ' + props.visiteur.nom}
@@ -389,10 +412,25 @@ export default function Ile(props: Props) {
               }}
             >
               <rect x={-16} y={-58} width={32} height={62} fill="transparent" />
-              <PersonnageIle apparence={props.visiteur.apparence} equipement={props.visiteur.equipement} energie={props.visiteur.energie} />
+              <PersonnageIle
+                apparence={props.visiteur.apparence}
+                equipement={props.visiteur.equipement}
+                energie={props.visiteur.energie}
+                marche={Boolean(props.visiteur.enDirect && props.visiteur.marche)}
+              />
               <g transform="translate(0 -66)">
-                <rect x={-26} y={-11} width={52} height={16} rx={8} fill="#ffffff" stroke="#1f2937" strokeWidth={1.2} />
-                <text x={0} y={1} fontSize={10} fontWeight={800} textAnchor="middle" fill="#1f2937">
+                <rect
+                  x={props.visiteur.enDirect ? -32 : -26}
+                  y={-11}
+                  width={props.visiteur.enDirect ? 64 : 52}
+                  height={16}
+                  rx={8}
+                  fill={props.visiteur.enDirect ? '#dcfce7' : '#ffffff'}
+                  stroke="#1f2937"
+                  strokeWidth={1.2}
+                />
+                {props.visiteur.enDirect ? <circle cx={-23} cy={-3} r={3} fill="#16a34a" /> : null}
+                <text x={props.visiteur.enDirect ? 4 : 0} y={1} fontSize={10} fontWeight={800} textAnchor="middle" fill="#1f2937">
                   {props.visiteur.nom}
                 </text>
               </g>

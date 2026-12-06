@@ -7,6 +7,8 @@ import { chargerTableauDeBord } from '../../lib/dashboard';
 import { jourUTC, usePersonnage } from '../../components/avatar/personnage';
 import { ErrorNote, Loading } from '../../components/ui';
 import Ile from '../../components/ile/Ile';
+import { useIleEnDirect } from '../../lib/ileEnDirect';
+import { useSession } from '../../lib/auth';
 import { LeconAFinir } from '../../components/ile/DialoguesIle';
 import MesVideos from '../../components/ile/MesVideos';
 import { videosDe } from '../../lib/videosDePause';
@@ -16,6 +18,7 @@ import { defiDesFreres, ilotsDuMois, paroleDuFrere, tresorsGagnes, type Tresor }
 import { POISSONS, champsDe, pecher, pechesRestantes, poser, recolter, valeurDuSeau, vendre } from '../../lib/activites';
 import {
   CARTE,
+  DEPART as DEPART_ILE,
   ILE_ARRIVEE,
   ORDRE_DES_ZONES,
   POUVOIRS,
@@ -38,6 +41,7 @@ import {
   type Cases,
   type IleGardee,
   type Pouvoir,
+  type Position,
   lanternesPour,
   partDeNovembre,
 } from '../../lib/ile';
@@ -191,6 +195,11 @@ export default function MonIle() {
   });
   const frere = fratrie.data?.[0] ?? null;
   const persoFrere = usePersonnage(frere?.id);
+  // En direct : mes pas partent vers mon frère, les siens arrivent ici.
+  const { session } = useSession();
+  const [monPas, setMonPas] = useState<{ pos: Position; marche: boolean }>({ pos: DEPART_ILE, marche: false });
+  const enDirect = useIleEnDirect(session?.user.id ?? null, childId, monPas.pos, monPas.marche);
+  const frereEnDirect = frere ? enDirect.get(frere.id) : undefined;
   const bordFrere = useQuery({
     queryKey: ['tableau', frere?.id],
     enabled: Boolean(frere),
@@ -335,11 +344,17 @@ export default function MonIle() {
                   apparence: persoFrere.reglages.apparence,
                   equipement: persoFrere.calcul.porte,
                   energie: persoFrere.calcul.energie,
-                  pos: { x: 3, y: 10 },
-                  parole: paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi),
+                  pos: frereEnDirect?.pos ?? { x: 3, y: 10 },
+                  enDirect: Boolean(frereEnDirect),
+                  marche: frereEnDirect?.marche ?? false,
+                  parole: frereEnDirect
+                    ? `${frere.first_name} est sur son île en ce moment ! Il marche ici comme chez lui. ` +
+                      paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi)
+                    : paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi),
                 }
               : null
           }
+          onBouge={(pos, marche) => setMonPas({ pos, marche })}
         />
         {!peutJouer ? (
           <div className="absolute inset-0 z-30 grid place-items-center rounded-[var(--radius-card)] bg-ink/35 p-5 will-change-transform">
@@ -445,7 +460,9 @@ export default function MonIle() {
               style={{ width: `${Math.round(((defi.ensemble % 5) / 5) * 100)}%` }}
             />
           </div>
-          <p className="mt-1 text-kid-xs font-bold text-ink-2">{frere.first_name} se promène sur ton île : touche-le pour lui parler.</p>
+          <p className="mt-1 text-kid-xs font-bold text-ink-2">{frereEnDirect
+              ? `${frere.first_name} est sur son île en ce moment : tu le vois marcher en direct !`
+              : `${frere.first_name} se promène sur ton île : touche-le pour lui parler.`}</p>
         </section>
       ) : null}
 
