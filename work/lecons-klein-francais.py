@@ -449,9 +449,9 @@ def paquet():
 if __name__ == '__main__':
     images, items = verifier()
     racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    # Servi par le serveur de développement le temps de l'insertion, puis
-    # retiré : rien de tout cela n'a à vivre dans le dossier public.
-    chemin = os.path.join(racine, 'app', 'public', 'seed-francais.json')
+    # Servi par le serveur de développement le temps de l'insertion, depuis
+    # app/seeds/ : rien de tout cela n'a à vivre dans le dossier public.
+    chemin = os.path.join(racine, 'app', 'seeds', 'seed-francais.json')
     io.open(chemin, 'w', encoding='utf-8', newline='\n').write(
         json.dumps(paquet(), ensure_ascii=False))
 

@@ -10,8 +10,10 @@
 
 const H = window.__H, BASE = window.__BASE;
 const ENFANT = 'b1b14ffe-dc0a-4aab-8f85-3a309b333e2f';
+// Servis par le site local seulement (npm run dev), depuis app/seeds/. Ils portent
+// le prénom de l-enfant : ne jamais les remettre dans app/public/, qui est publié.
 const PAQUETS = [
-  ['Anglais', '/seed-klein-anglais-en-nov23.json'],
+  ['Anglais', '/seeds/seed-klein-anglais-en-nov23.json'],
 ];
 
 const sel = async (t, q) => {

@@ -68,7 +68,7 @@ if __name__ == '__main__':
     racine = os.path.dirname(_ICI)
     if not os.environ.get('PARTIES_SEULES'):
         for matiere, fichier in MATIERES:
-            chemin = os.path.join(racine, 'app', 'public', fichier)
+            chemin = os.path.join(racine, 'app', 'seeds', fichier)
             io.open(chemin, 'w', encoding='utf-8', newline=chr(10)).write(
                 json.dumps(outils.paquet(LECONS, matiere, CLASSE, ENFANT, FIGURE), ensure_ascii=False))
             print(chemin)
