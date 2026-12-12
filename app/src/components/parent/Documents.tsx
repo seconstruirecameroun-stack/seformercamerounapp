@@ -1,12 +1,12 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { CLE_LECTURE, ecrireQuestions, lectureCoincee, lireEnvoi } from '../../lib/lecture';
+import { CLE_LECTURE, lectureCoincee, lireEnvoi } from '../../lib/lecture';
 import { Button, Card, ErrorNote, Loading, Pill, Vide } from '../ui';
 
 const ETAPES: Record<string, string> = {
   importe: 'Importé',
   en_lecture: 'Lecture en cours',
-  a_valider: 'À valider',
+  a_valider: 'À relire',
   publie: 'Publié',
   echec: 'Échec',
 };
@@ -23,26 +23,7 @@ function BoutonLecture({ batchId, stage, deposeLe }: { batchId: string; stage: s
   const occupe = useIsMutating({ mutationKey: CLE_LECTURE }) > 0;
   const lire = useMutation({
     mutationKey: CLE_LECTURE,
-    mutationFn: async () => {
-      const lecture = await lireEnvoi(batchId);
-
-      // La relance enchaîne comme l'envoi : une lecture sans questions donne
-      // une leçon que l'enfant peut lire mais pas jouer.
-      const avertissements = [...lecture.avertissements];
-      let questions = 0;
-      for (const L of lecture.lecons) {
-        try {
-          const res = await ecrireQuestions(L.id);
-          questions += res.questions;
-          avertissements.push(...res.avertissements);
-        } catch (_) {
-          avertissements.push(
-            `« ${L.titre} » : les questions n’ont pas pu être écrites. Relancez-les depuis la leçon, dans « À valider ».`,
-          );
-        }
-      }
-      return { notions: lecture.lecons.reduce((n, l) => n + l.notions, 0), questions, avertissements };
-    },
+    mutationFn: () => lireEnvoi(batchId),
     // Même après une erreur : la lecture a pu aboutir sans réponse.
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['documents'] });
@@ -71,18 +52,6 @@ function BoutonLecture({ batchId, stage, deposeLe }: { batchId: string; stage: s
         <div className="mt-2">
           <ErrorNote error={lire.error} />
         </div>
-      ) : null}
-      {lire.data ? (
-        <p className="mt-2 text-sm text-leaf">
-          {lire.data.notions} notions et {lire.data.questions} questions. À relire dans « À valider ».
-        </p>
-      ) : null}
-      {lire.data?.avertissements && lire.data.avertissements.length > 0 ? (
-        <ul className="mt-2 rounded-2xl bg-gold/20 px-4 py-3 text-sm">
-          {lire.data.avertissements.map((a, i) => (
-            <li key={i}>⚠ {a}</li>
-          ))}
-        </ul>
       ) : null}
     </div>
   );
@@ -176,7 +145,7 @@ export default function Documents() {
 
       <p className="mt-4 text-sm text-muted">
         La lecture appelle la fonction d’extraction : elle transcrit les pages, en tire un résumé
-        et des notions, puis dépose le tout dans « À valider ». Rien n’atteint l’enfant avant
+        et des notions, écrit les questions, puis dépose le tout dans « À relire ». Rien n’atteint l’enfant avant
         votre relecture.
       </p>
     </Card>

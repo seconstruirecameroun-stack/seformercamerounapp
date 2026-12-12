@@ -23,5 +23,6 @@ export default defineConfig({
     },
   },
   plugins: [react(), tailwindcss()],
-  server: { port: 5173 },
+  // Les règles des questions sont celles du serveur, lues dans supabase/functions.
+  server: { port: 5173, fs: { allow: ['..'] } },
 });

@@ -10,6 +10,7 @@ import Cadre, { type Onglet } from '../../components/parent/Cadre';
 import type { ClassRow } from '../../types/db';
 import Guide, { LECONS, LeconDuGuide } from './Guide';
 import Cours from './Cours';
+import ParcoursCours, { ECRANS_DE_COURS } from './ParcoursCours';
 import Suivi from './Suivi';
 import Compte from './Compte';
 import Prolonger from './Prolonger';
@@ -100,6 +101,10 @@ export default function ParentSpace() {
   const payer = onglet === 'compte' && params.get('ecran') === 'payer';
   const formule = params.get('formule');
 
+  // Sans enfant, il n'y a personne à qui destiner un cours : l'onglet le dit.
+  const parcours =
+    onglet === 'cours' && liste.length > 0 ? ECRANS_DE_COURS.find((e) => e === params.get('ecran')) : undefined;
+
   const prochaine = faites.indexOf(false);
   const retour = lecon
     ? { vers: '/parent?onglet=guide', titre: `Leçon ${lecon} · ${LECONS[lecon - 1].titre}` }
@@ -117,21 +122,17 @@ export default function ParentSpace() {
           : null
       }
       retour={retour}
-      ecran={`${onglet}-${lecon}-${payer}`}
+      ecran={[onglet, lecon, payer, parcours, params.get('lecon'), params.get('envoi')].join('-')}
+      nu={Boolean(parcours)}
     >
       {lecon ? (
         <LeconDuGuide key={lecon} numero={lecon} faite={faites[lecon - 1]} premierEnfant={liste[0]?.id ?? null} />
       ) : onglet === 'guide' ? (
         <Guide faites={faites} />
+      ) : parcours ? (
+        <ParcoursCours ecran={parcours} enfants={liste} compte={compte.data} />
       ) : onglet === 'cours' ? (
-        <Cours
-          key={`${params.get('envoyer')}-${params.get('relire')}`}
-          enfants={liste}
-          compte={compte.data}
-          aRelire={aRelire.data ?? 0}
-          envoyer={params.get('envoyer') === '1'}
-          relire={params.get('relire') === '1'}
-        />
+        <Cours enfants={liste} compte={compte.data} />
       ) : onglet === 'enfants' ? (
         <Suivi
           key={params.get('ajouter')}

@@ -64,6 +64,34 @@ export type Item = {
 };
 
 /**
+ * Remplace partout l'apostrophe droite par la courbe.
+ *
+ * Une seule apostrophe droite faisait jeter la question entière, et deux
+ * questions jetées suffisaient à écarter la notion. C'est une faute de
+ * frappe, pas une faute de sens : celle-là se corrige sans rien deviner.
+ */
+export function courber<T>(v: T): T {
+  if (typeof v === 'string') return v.replace(/'/g, '’') as T;
+  if (Array.isArray(v)) return v.map(courber) as T;
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, courber(x)])) as T;
+  }
+  return v;
+}
+
+/**
+ * Laisse tourner un travail après la réponse. Le parent n'a plus à garder sa
+ * page ouverte : la connexion peut tomber, le travail continue.
+ */
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+export function enFond(travail: Promise<unknown>): boolean {
+  const suivi = travail.catch((e) => console.error('travail de fond', e));
+  if (typeof EdgeRuntime === 'undefined') return false;
+  EdgeRuntime.waitUntil(suivi);
+  return true;
+}
+
+/**
  * Vérifie une question, et dit en clair ce qui ne va pas.
  *
  * Rien de ce qui sort d'ici n'est « presque bon » : une question mal formée

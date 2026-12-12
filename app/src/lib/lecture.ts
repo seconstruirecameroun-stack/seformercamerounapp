@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { codeHttp, direLaLimite } from './compte';
+import type { ItemRow } from '../types/db';
 
 /**
  * Lire un envoi, puis écrire les questions de chaque leçon.
@@ -12,7 +13,7 @@ import { codeHttp, direLaLimite } from './compte';
 export const CLE_LECTURE = ['lecture'];
 
 /** Au-delà, le serveur a forcément arrêté la fonction. */
-const DELAI = 7 * 60 * 1000;
+export const DELAI = 7 * 60 * 1000;
 
 const marque = (id: string) => 'klassamy.lecture.' + id;
 
@@ -29,6 +30,10 @@ function oublier(id: string) {
   } catch (_) {}
 }
 
+/** Refusé ou tombé, pour de bon : inutile de faire attendre le parent. */
+const tombes = new Set<string>();
+export const estTombe = (id: string) => tombes.has(id);
+
 /** Lancé d'ici il y a peu, et sans réponse : le serveur y travaille peut-être. */
 export function peutEtreEnCours(id: string): boolean {
   try {
@@ -43,28 +48,33 @@ export function lectureCoincee(batchId: string, deposeLe: string): boolean {
   return !peutEtreEnCours(batchId) && Date.now() - new Date(deposeLe).getTime() > DELAI;
 }
 
-async function appeler<T>(fonction: string, id: string, body: Record<string, string>): Promise<T> {
+async function appeler<T>(fonction: string, id: string, body: Record<string, unknown>): Promise<T> {
   noter(id);
+  tombes.delete(id);
   const { data, error } = await supabase.functions.invoke(fonction, { body });
   // Réseau coupé ou passerelle lasse d'attendre (504) : la fonction continue
   // peut-être. On garde la marque, sinon une relance écrirait tout en double.
   const code = error ? codeHttp(error) : 200;
-  if (code !== null && code !== 504) oublier(id);
+  // « en_cours » : le serveur a pris le travail et continue sans nous.
+  if (code !== null && code !== 504 && !(data as { en_cours?: boolean } | null)?.en_cours) {
+    oublier(id);
+    if (error) tombes.add(id);
+  }
   if (error) throw error;
   return data as T;
 }
 
-export type LeconLue = { id: string; titre: string; notions: number };
+type LeconLue = { id: string; titre: string; notions: number };
 
-export async function lireEnvoi(
-  batchId: string,
-): Promise<{ lecons: LeconLue[]; avertissements: string[] }> {
-  // Une lecture interrompue a pu laisser des leçons à relire. On les remplace,
-  // mais seulement une fois la nouvelle lecture réussie.
-  const { data: pages, error: errPages } = await supabase
-    .from('documents')
-    .select('id')
-    .eq('batch_id', batchId);
+/**
+ * Fait lire un envoi, questions comprises.
+ *
+ * Le serveur répond tout de suite et finit seul : le parent peut fermer la
+ * page. L'ancienne version de la fonction, elle, répond à la fin et laisse
+ * les questions au téléphone : on les demande alors d'ici.
+ */
+export async function lireEnvoi(batchId: string): Promise<void> {
+  const { data: pages, error: errPages } = await supabase.from('documents').select('id').eq('batch_id', batchId);
   if (errPages) throw errPages;
   const { data: anciennes, error: errAnciennes } = await supabase
     .from('lessons')
@@ -73,33 +83,35 @@ export async function lireEnvoi(
     .eq('status', 'pending');
   if (errAnciennes) throw errAnciennes;
 
-  let lu: { lecons?: LeconLue[]; avertissements?: string[] };
+  let lu: { en_cours?: boolean; lecons?: LeconLue[] };
   try {
-    lu = await appeler('analyze-document', batchId, { batch_id: batchId });
+    lu = await appeler('analyze-document', batchId, { batch_id: batchId, fond: true });
   } catch (e) {
     throw direLaLimite(e);
   }
+  if (lu.en_cours) return;
 
-  const avertissements = [...(lu.avertissements ?? [])];
+  // La nouvelle lecture a réussi : elle remplace celle d'avant.
   if (anciennes && anciennes.length > 0) {
-    const { error } = await supabase
+    await supabase
       .from('lessons')
       .update({ status: 'rejected' })
       .in('id', anciennes.map((l) => l.id))
       .eq('status', 'pending');
-    if (error) avertissements.push('Des leçons de la lecture précédente sont restées à relire : rejetez les doubles.');
   }
-  return { lecons: lu.lecons ?? [], avertissements };
+  // Une leçon à la fois : une panne ne perd que la leçon en cours, et l'écran
+  // propose de la reprendre.
+  for (const l of lu.lecons ?? []) await ecrireQuestions(l.id).catch(() => {});
 }
 
 /** Sans danger à relancer : seules les notions sans questions sont traitées. */
-export async function ecrireQuestions(
-  lessonId: string,
-): Promise<{ questions: number; notions: number; avertissements: string[] }> {
-  const r = await appeler<{ questions: number; notions: number; avertissements?: string[] }>(
-    'write-questions',
-    lessonId,
-    { lesson_id: lessonId },
-  );
-  return { ...r, avertissements: r.avertissements ?? [] };
+export async function ecrireQuestions(lessonId: string): Promise<void> {
+  await appeler('write-questions', lessonId, { lesson_id: lessonId, fond: true });
+}
+
+/** Une autre question à la place de celle-ci. Rien n'est enregistré. */
+export async function autreQuestion(itemId: string): Promise<Pick<ItemRow, 'kind' | 'payload' | 'answer' | 'explain'>> {
+  const { data, error } = await supabase.functions.invoke('write-questions', { body: { item_id: itemId } });
+  if (error) throw error;
+  return (data as { question: Pick<ItemRow, 'kind' | 'payload' | 'answer' | 'explain'> }).question;
 }

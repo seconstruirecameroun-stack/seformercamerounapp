@@ -5,23 +5,29 @@
  * publiait une leçon que l'enfant pouvait lire mais pas jouer : « Jouer » le
  * déposait directement sur l'écran de fin, sans une seule question.
  *
- * Elle est appelée une fois par leçon, juste après la lecture. Deux appels
- * courts valent mieux qu'un long : une seule requête pour trois leçons
- * dépasserait le temps accordé à une fonction, et une panne au milieu
- * perdrait tout.
+ * Une notion, un appel, plusieurs notions à la fois, et chacune est enregistrée
+ * dès qu'elle est prête. La première version demandait tout d'un coup : trente
+ * questions pour une leçon de six notions. Le serveur coupait avant la fin, et
+ * comme rien ne s'enregistrait avant la fin, le parent n'avait rien.
  *
- * Elle garantit une chose, et c'est sa raison d'être : chaque notion
- * conservée a de quoi franchir les QUATRE étapes. Une notion sans question à
- * un niveau bloque la leçon pour toujours — elle reste comptée dans le
- * total, n'est jamais posée, et rien à l'écran ne dit pourquoi l'étape ne se
- * termine pas. Une notion qui n'y arrive pas après un second essai est donc
- * écartée plutôt que laissée en travers.
+ * Avec « fond », elle répond tout de suite et travaille ensuite : le parent
+ * peut fermer la page. Avec « item_id », elle propose une autre question à la
+ * place d'une seule, sans rien enregistrer.
+ *
+ * Elle garantit une chose, et c'est sa raison d'être : une notion enregistrée a
+ * de quoi franchir les QUATRE étapes. Une notion sans question à un niveau
+ * bloque la leçon pour toujours — elle reste comptée dans le total, n'est
+ * jamais posée, et rien à l'écran ne dit pourquoi l'étape ne se termine pas.
+ * Une notion qui n'y arrive pas reste sans questions : le parent la voit, et
+ * peut relancer.
  */
 
 import Anthropic from 'npm:@anthropic-ai/sdk@0.74.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import {
   CORS,
+  courber,
+  enFond,
   etapesManquantes,
   fauteDeQuestion,
   HONNETETE,
@@ -29,6 +35,11 @@ import {
   TON,
 } from './maison.ts';
 import type { Item } from './maison.ts';
+
+/** Combien de notions s'écrivent en même temps. */
+const DE_FRONT = 6;
+/** Passé ce délai, on ne commence plus de notion : le serveur couperait au milieu. */
+const DERNIER_DEPART = 75_000;
 
 const REGISTRES = ['simple', 'analogie', 'histoire', 'visuel', 'pas_a_pas'];
 
@@ -195,39 +206,53 @@ Deno.serve(async (req) => {
   if (!parentId) return repondre({ erreur: 'session invalide' }, 401);
 
   let lessonId: string | undefined;
+  let itemId: string | undefined;
+  let fond = false;
+  let tour = 1;
   try {
-    ({ lesson_id: lessonId } = await req.json());
+    const corps = await req.json();
+    lessonId = corps.lesson_id;
+    itemId = corps.item_id;
+    fond = corps.fond === true;
+    tour = Number(corps.tour) || 1;
   } catch (_) {
     return repondre({ erreur: 'corps illisible' }, 400);
+  }
+
+  type Ancien = Item & { id: string; notion_id: string };
+  let ancien: Ancien | null = null;
+  if (itemId) {
+    const { data } = await supabase
+      .from('items')
+      .select('id, notion_id, kind, level, payload, answer, explain, notions(lesson_id)')
+      .eq('id', itemId)
+      .maybeSingle();
+    if (!data) return repondre({ erreur: 'question introuvable' }, 404);
+    ancien = data as unknown as Ancien;
+    lessonId = (data as unknown as { notions: { lesson_id: string } }).notions.lesson_id;
   }
   if (!lessonId) return repondre({ erreur: 'lesson_id manquant' }, 400);
 
   const { data: lecon, error: errLecon } = await supabase
     .from('lessons')
-    .select('id, title, summary, lang, chapter, class_id, classes(label), subjects(label)')
+    .select('id, title, summary, lang, chapter, classes(code), subjects(label)')
     .eq('id', lessonId)
     .maybeSingle();
   if (errLecon) return repondre({ erreur: errLecon.message }, 400);
   if (!lecon) return repondre({ erreur: 'leçon introuvable' }, 404);
 
-  const { data: notions } = await supabase
+  type Notion = { id: string; kind: string; statement: string };
+  const { data: lues } = await supabase
     .from('notions')
     .select('id, kind, statement, sort_order')
     .eq('lesson_id', lessonId)
+    // Ce que le parent a retiré ne mérite pas de questions.
+    .neq('status', 'rejected')
     .order('sort_order');
-  if (!notions || notions.length === 0) return repondre({ erreur: 'leçon sans notion' }, 400);
+  const notions = (lues ?? []) as Notion[];
+  if (notions.length === 0) return repondre({ erreur: 'leçon sans notion' }, 400);
 
-  // Une notion qui a déjà ses questions n-est pas refaite : la fonction peut
-  // être relancée sans tout dupliquer.
-  const { data: dejaFaites } = await supabase
-    .from('items')
-    .select('notion_id')
-    .in('notion_id', notions.map((n) => n.id));
-  const avec = new Set((dejaFaites ?? []).map((i) => (i as { notion_id: string }).notion_id));
-  const aFaire = notions.filter((n) => !avec.has(n.id));
-  if (aFaire.length === 0) return repondre({ notions: 0, questions: 0, avertissements: [] });
-
-  const classe = (lecon as { classes?: { label?: string } }).classes?.label ?? '';
+  const classe = (lecon as { classes?: { code?: string } }).classes?.code ?? '';
   const matiere = (lecon as { subjects?: { label?: string } }).subjects?.label ?? '';
 
   const contexte =
@@ -241,128 +266,193 @@ Deno.serve(async (req) => {
 
   const anthropic = new Anthropic({ apiKey: cle });
 
-  async function demander(liste: Array<{ id: string; kind: string; statement: string }>) {
+  async function demander<T>(demande: string): Promise<T> {
     const params: Record<string, unknown> = {
       model: 'claude-opus-5-5',
-      max_tokens: 32000,
+      max_tokens: 16000,
       output_config: { effort: 'high' },
       system: consigne(contexte),
-      messages: [
-        {
-          role: 'user',
-          content:
-            'Voici les notions de la leçon, dans l-ordre.\n\n' +
-            liste
-              .map((n) => `id: ${n.id}\ntype: ${n.kind}\nénoncé: ${n.statement}`)
-              .join('\n\n') +
-            '\n\nÉcris les explications et les questions.',
-        },
-      ],
+      messages: [{ role: 'user', content: demande }],
     };
-    // En flux, parce qu-une réponse de cette taille dépasserait le délai
-    // d-une requête ordinaire. L-objet est typé largement : « effort » est
-    // récent, et un désaccord de types avec la version du SDK installée
-    // ferait échouer la construction de la fonction, pas son exécution.
-    const flux = anthropic.messages.stream(params as Anthropic.MessageStreamParams);
-    const reponse = await flux.finalMessage();
+    // L-objet est typé largement : « effort » est récent, et un désaccord de
+    // types avec la version du SDK installée ferait échouer la construction de
+    // la fonction, pas son exécution.
+    const reponse = await anthropic.messages.stream(params as Anthropic.MessageStreamParams).finalMessage();
     const texte = reponse.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
       .join('');
-    return { sortie: lireJson<Sortie>(texte), usage: reponse.usage };
+    return courber(lireJson<T>(texte));
   }
 
-  try {
-    const avertissements: string[] = [];
-    const retenues = new Map<string, { explications: Sortie['notions'][0]['explications']; questions: Item[] }>();
+  const voisines = (n: Notion) =>
+    notions
+      .filter((x) => x.id !== n.id)
+      .map((x) => '- ' + x.statement)
+      .join('\n');
+  const presenter = (n: Notion) =>
+    `La notion à travailler :\nid: ${n.id}\ntype: ${n.kind}\nénoncé: ${n.statement}\n\n` +
+    (notions.length > 1
+      ? `Les autres notions de la leçon, pour les mauvaises réponses et pour ne pas tout confondre. ` +
+        `N-écris rien pour elles :\n${voisines(n)}\n\n`
+      : '');
 
-    // Premier passage, puis un second pour les seules notions qui n-ont pas
-    // abouti. Une question mal formée n-est pas rattrapée à la main : on la
-    // jette et on redemande, parce qu-une question réparée au jugé est
-    // exactement ce qu-on cherche à éviter.
-    let liste = aFaire as Array<{ id: string; kind: string; statement: string }>;
-    let usage: unknown = null;
-    for (let passage = 0; passage < 2 && liste.length > 0; passage++) {
-      const { sortie, usage: u } = await demander(liste);
-      usage = u;
-      for (const n of sortie.notions ?? []) {
-        const cible = liste.find((x) => x.id === n.id);
-        if (!cible) continue;
-        const bonnes: Item[] = [];
-        for (const q of n.questions ?? []) {
-          const faute = fauteDeQuestion(q);
-          if (faute) {
-            if (passage === 1) avertissements.push(`« ${cible.statement.slice(0, 50)} » : ${faute}`);
-            continue;
-          }
-          bonnes.push(q);
-        }
-        const manque = etapesManquantes(bonnes);
-        if (manque.length === 0) {
-          const expl = (n.explications ?? [])
-            .filter((e) => REGISTRES.includes(e.registre) && e.corps?.trim())
-            .slice(0, 3)
-            .map((e) => ({ registre: e.registre, corps: e.corps.slice(0, 200) }));
-          retenues.set(n.id, { explications: expl, questions: bonnes });
-        }
-      }
-      liste = liste.filter((n) => !retenues.has(n.id));
-      if (liste.length > 0 && passage === 0) {
-        avertissements.push(
-          `Second essai pour ${liste.length} notion(s) dont les questions ne tenaient pas les règles.`,
+  // ── une seule question, à la place d-une autre
+  if (ancien) {
+    const n = notions.find((x) => x.id === ancien!.notion_id);
+    if (!n) return repondre({ erreur: 'notion retirée' }, 400);
+    const { data: soeurs } = await supabase.from('items').select('payload').eq('notion_id', n.id);
+    try {
+      for (let essai = 0; essai < 2; essai++) {
+        const sortie = await demander<Sortie>(
+          presenter(n) +
+            `Écris UNE SEULE question d-étape ${ancien.level}, et aucune explication. ` +
+            `Elle remplace une question que le parent n-a pas aimée. Elle doit être différente de celles-ci :\n` +
+            (soeurs ?? []).map((s) => '- ' + JSON.stringify((s as { payload: unknown }).payload)).join('\n'),
         );
+        const q = (sortie.notions?.[0]?.questions ?? []).find(
+          (x) => x.level === ancien!.level && fauteDeQuestion(x) === null,
+        );
+        if (q) return repondre({ question: q });
       }
+      return repondre({ erreur: 'aucune question valable' }, 502);
+    } catch (e) {
+      return repondre({ erreur: e instanceof Error ? e.message : String(e) }, 500);
     }
+  }
 
-    // Ce qui n-a pas abouti est écarté, pas laissé en travers : une notion
-    // sans ses quatre étapes bloquerait la leçon entière.
-    for (const n of liste) {
-      await supabase.from('notions').update({ status: 'rejected' }).eq('id', n.id);
-      avertissements.push(
-        `Notion écartée faute de questions valides : « ${n.statement.slice(0, 60)} ». ` +
-        `Elle bloquerait la leçon si elle restait.`,
+  // ── toutes les notions qui n-ont pas encore leurs questions
+  const aDesQuestions = async (ids: string[]) => {
+    const { data } = await supabase.from('items').select('notion_id').in('notion_id', ids);
+    return new Set((data ?? []).map((i) => (i as { notion_id: string }).notion_id));
+  };
+  const avec = await aDesQuestions(notions.map((n) => n.id));
+  const aFaire = notions.filter((n) => !avec.has(n.id));
+  if (aFaire.length === 0) return repondre({ notions: 0, questions: 0, avertissements: [] });
+
+  const depart = Date.now();
+  const avertissements: string[] = [];
+  let faites = 0;
+  let questions = 0;
+  /** Les notions que le temps n-a pas laissé finir. */
+  const reste: Notion[] = [];
+  const tempsEcoule = () => Date.now() - depart > DERNIER_DEPART;
+
+  async function ecrire(n: Notion) {
+    let bonnes: Item[] = [];
+    let explications: Sortie['notions'][0]['explications'] = [];
+    let fautes: string[] = [];
+    // Deux passages. Le second ne redemande que les étapes qui manquent : une
+    // question déjà bonne ne se rejette pas parce que sa voisine est ratée.
+    for (let passage = 0; passage < 2; passage++) {
+      const manque = etapesManquantes(bonnes);
+      if (manque.length === 0) break;
+      if (passage > 0 && tempsEcoule()) {
+        reste.push(n);
+        return;
+      }
+      const sortie = await demander<Sortie>(
+        presenter(n) +
+          (passage === 0
+            ? 'Écris ses explications et ses cinq questions.'
+            : `Il manque seulement ceci : une question pour chacune des étapes ${manque.join(', ')}. ` +
+              `N-écris rien d-autre.` +
+              (fautes.length ? ` Au premier essai, ces fautes ont été relevées : ${fautes.join(' ; ')}.` : '')),
       );
-    }
-
-    let questions = 0;
-    for (const [notionId, contenu] of retenues) {
-      if (contenu.explications.length > 0) {
-        const { error } = await supabase.from('explanations').insert(
-          contenu.explications.map((e) => ({
-            parent_id: parentId,
-            notion_id: notionId,
-            register: e.registre,
-            body: e.corps,
-            status: 'pending',
-          })),
-        );
-        if (error) throw error;
+      const s = sortie.notions?.[0];
+      fautes = [];
+      for (const q of s?.questions ?? []) {
+        const faute = fauteDeQuestion(q);
+        if (faute) fautes.push(faute);
+        else if (passage === 0 || manque.includes(q.level)) bonnes.push(q);
       }
-      const { error } = await supabase.from('items').insert(
-        contenu.questions.map((q) => ({
+      if (passage === 0) {
+        explications = (s?.explications ?? [])
+          .filter((e) => REGISTRES.includes(e.registre) && e.corps?.trim())
+          .slice(0, 3);
+      }
+    }
+    bonnes = bonnes.slice(0, 6);
+    if (etapesManquantes(bonnes).length > 0) {
+      avertissements.push(`Questions à réécrire pour « ${n.statement.slice(0, 60)} »`);
+      console.error('notion sans questions', n.id, fautes.join(' ; '));
+      return;
+    }
+    // Deux lancements se croisent parfois : le premier arrivé garde la place.
+    if ((await aDesQuestions([n.id])).size > 0) return;
+    const { error } = await supabase.from('items').insert(
+      bonnes.map((q) => ({
+        parent_id: parentId,
+        notion_id: n.id,
+        kind: q.kind,
+        level: q.level,
+        payload: q.payload,
+        answer: q.answer,
+        explain: q.explain ?? null,
+        status: 'pending',
+      })),
+    );
+    if (error) throw error;
+    faites++;
+    questions += bonnes.length;
+    if (explications.length > 0) {
+      const { error: errExpl } = await supabase.from('explanations').insert(
+        explications.map((e) => ({
           parent_id: parentId,
-          notion_id: notionId,
-          kind: q.kind,
-          level: q.level,
-          payload: q.payload,
-          answer: q.answer,
-          explain: q.explain ?? null,
+          notion_id: n.id,
+          register: e.registre,
+          body: e.corps.slice(0, 200),
           status: 'pending',
         })),
       );
-      if (error) throw error;
-      questions += contenu.questions.length;
+      // Les questions sont là : une explication perdue ne les annule pas.
+      if (errExpl) console.error('explications', n.id, errExpl.message);
     }
+  }
 
-    return repondre({
-      notions: retenues.size,
-      ecartees: liste.length,
-      questions,
-      avertissements,
-      usage,
-    });
+  async function toutEcrire() {
+    const file = [...aFaire];
+    let derniereErreur: unknown = null;
+    await Promise.all(
+      Array.from({ length: DE_FRONT }, async () => {
+        while (file.length > 0 && !tempsEcoule()) {
+          const n = file.shift()!;
+          try {
+            await ecrire(n);
+          } catch (e) {
+            derniereErreur = e;
+            console.error('notion', n.id, e);
+            avertissements.push(`Questions à réécrire pour « ${n.statement.slice(0, 60)} »`);
+          }
+        }
+      }),
+    );
+    // Le temps a manqué : un nouvel appel, avec un temps neuf, prend la suite.
+    if (fond && file.length + reste.length > 0 && tour < 4) {
+      await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/write-questions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: autorisation!,
+          apikey: Deno.env.get('SUPABASE_ANON_KEY')!,
+        },
+        body: JSON.stringify({ lesson_id: lessonId, fond: true, tour: tour + 1 }),
+      });
+    }
+    if (faites === 0 && derniereErreur) throw derniereErreur;
+  }
+
+  if (fond) {
+    const travail = toutEcrire();
+    if (enFond(travail)) return repondre({ en_cours: true, notions: aFaire.length }, 202);
+    await travail.catch(() => {});
+    return repondre({ notions: faites, questions, avertissements });
+  }
+
+  try {
+    await toutEcrire();
+    return repondre({ notions: faites, ecartees: aFaire.length - faites, questions, avertissements });
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    return repondre({ erreur: message }, 500);
+    return repondre({ erreur: e instanceof Error ? e.message : String(e) }, 500);
   }
 });

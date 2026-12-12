@@ -60,7 +60,16 @@ export const COTE_MAX = 2576;
  * une condition : la perdre ne doit pas coûter la page.
  */
 export async function reduire(fichier: File): Promise<File> {
-  if (!fichier.type.startsWith('image/')) return fichier;
+  // Une photo réduite dès la prise n'est pas recompressée à l'envoi.
+  if (dejaReduites.has(fichier) || !fichier.type.startsWith('image/')) return fichier;
+  const reduite = await reduireUneFois(fichier);
+  dejaReduites.add(reduite);
+  return reduite;
+}
+
+const dejaReduites = new WeakSet<File>();
+
+async function reduireUneFois(fichier: File): Promise<File> {
   try {
     const source = await createImageBitmap(fichier);
     const cote = Math.max(source.width, source.height);
@@ -176,6 +185,8 @@ export async function importerCours(params: {
   taughtOn: string | null;
   kind: 'cours' | 'devoir' | 'autre';
   fichiers: File[];
+  /** Un envoi coupé reprend sous le même numéro, après ses pages déjà arrivées. */
+  reprise?: { batchId: string; deja: number };
   onProgress?: (fait: number, total: number, etape: 'reduction' | 'envoi') => void;
 }): Promise<ResultatImport> {
   const { parentId, childId, subjectId, taughtOn, kind, fichiers, onProgress } = params;
@@ -194,10 +205,10 @@ export async function importerCours(params: {
     throw new Error('Aucun fichier exploitable : ' + (refuses[0]?.raison ?? 'liste vide'));
   }
 
-  const batchId = crypto.randomUUID();
+  const batchId = params.reprise?.batchId ?? crypto.randomUUID();
   const documents: string[] = [];
 
-  for (let i = 0; i < acceptes.length; i++) {
+  for (let i = params.reprise?.deja ?? 0; i < acceptes.length; i++) {
     const fichier = acceptes[i];
     const page = i + 1;
     const chemin = cheminStockage(parentId, batchId, page, fichier.name);
@@ -205,7 +216,8 @@ export async function importerCours(params: {
     const { error: upErr } = await supabase.storage
       .from(BUCKET)
       .upload(chemin, fichier, { contentType: fichier.type, upsert: false });
-    if (upErr) throw upErr;
+    // La coupure a pu tomber après le dépôt du fichier : il est déjà là.
+    if (upErr && !(params.reprise && /exist|duplicate/i.test(upErr.message))) throw upErr;
 
     const { data, error } = await supabase
       .from('documents')

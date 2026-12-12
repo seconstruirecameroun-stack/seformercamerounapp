@@ -57,6 +57,7 @@ export default function Cadre({
   guide,
   retour,
   ecran,
+  nu = false,
   children,
 }: {
   onglet: Onglet;
@@ -67,6 +68,8 @@ export default function Cadre({
   retour?: { vers: string; titre: string };
   /** Change à chaque écran : on repart alors du haut de la page. */
   ecran: string;
+  /** L'écran porte son propre en-tête : ni barre, ni retour autour de lui. */
+  nu?: boolean;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -125,7 +128,7 @@ export default function Cadre({
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        {retour ? (
+        {nu ? null : retour ? (
           <header className="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 pt-4 lg:px-12 lg:pt-10">
             <Link
               to={retour.vers}
@@ -157,7 +160,7 @@ export default function Cadre({
 
         {/* Pas de barre sur les écrans où l'on est entré : une seule sortie,
             le retour, pour ne pas abandonner un paiement d'un coup de pouce. */}
-        {retour ? null : (
+        {nu || retour ? null : (
           <nav
             aria-label="Espace parent"
             className="sticky bottom-0 z-20 flex border-t border-line bg-white-warm px-2 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] lg:hidden"

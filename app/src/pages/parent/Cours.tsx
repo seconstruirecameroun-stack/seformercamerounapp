@@ -9,9 +9,9 @@ import { sourceIllustration } from '../../components/Illustration';
 import { Button, ErrorNote, Loading, Vide } from '../../components/ui';
 import Icone from '../../components/parent/Icone';
 import Documents from '../../components/parent/Documents';
-import { LIEN_PRINCIPAL, SousTitre, Titre } from '../../components/parent/Cadre';
-import ImportCourse from './ImportCourse';
-import Validation from './Validation';
+import { useBrouillon } from '../../lib/envois';
+import { useSuivi, type CoursSuivi } from '../../lib/suivi';
+import { LIEN_PRINCIPAL, LIEN_SECOND, SousTitre, Titre } from '../../components/parent/Cadre';
 import Illustrations from './Illustrations';
 import type { EnfantDuParent } from './ParentSpace';
 
@@ -104,7 +104,7 @@ function Tiroir({ titre, sous, children }: { titre: string; sous: string; childr
 }
 
 /** Plus rien à lire : on le dit avant l'envoi, pas après deux minutes. */
-function Limite({ abonne }: { abonne: boolean }) {
+export function Limite({ abonne }: { abonne: boolean }) {
   return (
     <div className="grid gap-3 rounded-[var(--radius-card)] bg-sand p-5">
       <SousTitre>{abonne ? 'Vos leçons du mois sont lues' : 'Vos 3 leçons de découverte sont lues'}</SousTitre>
@@ -122,24 +122,100 @@ function Limite({ abonne }: { abonne: boolean }) {
   );
 }
 
-export default function Cours({
-  enfants,
-  compte,
-  aRelire,
-  envoyer,
-  relire,
-}: {
-  enfants: EnfantDuParent[];
-  compte: Compte | undefined;
-  aRelire: number;
-  /** Arrivé depuis le guide : le formulaire s'ouvre tout seul. */
-  envoyer: boolean;
-  /** De même pour les leçons à relire. */
-  relire: boolean;
-}) {
+/** Ce qu'un cours en route fait en ce moment, en une ligne. */
+const MOMENTS: Record<CoursSuivi['etat'], string> = {
+  envoi: 'Envoi des pages',
+  panne: 'Envoi arrêté, à reprendre',
+  a_lire: 'Pas encore lu, à relancer',
+  echec: 'Lecture manquée, à reprendre',
+  lecture: 'Lecture du cahier',
+  lu: 'Écriture des questions',
+};
+const ARRETS: Array<CoursSuivi['etat']> = ['panne', 'echec', 'a_lire'];
+
+/** Les cours ajoutés, tant que l'enfant ne les a pas. */
+function EnRoute() {
+  const { cours, erreur } = useSuivi();
+  const [toutes, setToutes] = useState(false);
+  const pretes = cours.flatMap((c) => c.lecons.filter((l) => l.etat !== 'ecriture').map((l) => ({ l, c })));
+  const route = cours.filter((c) => c.etat !== 'lu' || c.lecons.some((l) => l.etat === 'ecriture'));
+  if (erreur && cours.length === 0)
+    return <ErrorNote error="Les cours en préparation ne se chargent pas. Vérifiez la connexion." />;
+  return (
+    <>
+      {pretes.length > 0 ? (
+        <section className="grid gap-3">
+          <SousTitre>À relire</SousTitre>
+          <p className="text-base text-ink-2">L’enfant ne voit rien avant votre accord.</p>
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {pretes.slice(0, toutes ? undefined : 3).map(({ l, c }) => (
+              <li key={l.id} className="grid content-between gap-3 rounded-[var(--radius-card)] bg-gold p-4">
+                <span>
+                  <strong className="block font-kid text-xl leading-snug font-semibold">{l.titre}</strong>
+                  <span className="text-base">
+                    {[
+                      c.prenom && `Pour ${c.prenom}`,
+                      l.matiere,
+                      `${l.questions} questions` + (l.etat === 'manque' ? ', il en manque' : ''),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+                <Link to={`/parent?onglet=cours&ecran=relire&lecon=${l.id}`} className={LIEN_SECOND}>
+                  Relire et publier
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {pretes.length > 3 && !toutes ? (
+            <Button variant="secondary" className="justify-self-start" onClick={() => setToutes(true)}>
+              Voir les {pretes.length - 3} autres
+            </Button>
+          ) : null}
+        </section>
+      ) : null}
+      {route.length > 0 ? (
+        <section className="grid gap-3">
+          <SousTitre>En préparation</SousTitre>
+          <ul className="grid gap-2.5 lg:grid-cols-2">
+            {route.map((c) => {
+              const arret = ARRETS.includes(c.etat);
+              return (
+                <li key={c.batch}>
+                  <Link
+                    to={`/parent?onglet=cours&ecran=preparation&envoi=${c.batch}`}
+                    className="tuile flex items-center gap-3.5 rounded-[20px] bg-white-warm p-3"
+                  >
+                    <span
+                      className={
+                        'grid size-[52px] shrink-0 place-items-center rounded-2xl ' + (arret ? 'bg-gold' : 'bg-sky')
+                      }
+                    >
+                      <Icone nom={arret ? 'alerte' : 'horloge'} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block truncate text-[17px]">
+                        {c.lecons.map((l) => l.titre).join(', ') ||
+                          [c.prenom, c.pages && `${c.pages} page${c.pages > 1 ? 's' : ''}`].filter(Boolean).join(', ')}
+                      </strong>
+                      <span className="text-base text-ink-2">{MOMENTS[c.etat]}</span>
+                    </span>
+                    <Icone nom="droite" taille={20} />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+export default function Cours({ enfants, compte }: { enfants: EnfantDuParent[]; compte: Compte | undefined }) {
   const qc = useQueryClient();
-  const [formulaire, setFormulaire] = useState(envoyer);
-  const [relecture, setRelecture] = useState(relire);
+  const brouillon = useBrouillon().length;
   const [filtre, setFiltre] = useState<string | null>(null);
   const [visibles, setVisibles] = useState(PAR_PAGE);
 
@@ -178,9 +254,7 @@ export default function Cours({
     return url ? [{ lecon: l, url }] : [];
   });
 
-  // Le formulaire ouvert reste ouvert : il porte le bilan de l'envoi qui
-  // vient, justement, d'utiliser la dernière leçon.
-  const bloque = Boolean(compte && !compte.gratuit && compte.restantes === 0) && !formulaire;
+  const bloque = Boolean(compte && !compte.gratuit && compte.restantes === 0);
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-8 px-5 pt-6 pb-10 lg:px-12 lg:pt-12">
@@ -198,43 +272,18 @@ export default function Cours({
           />
         ) : bloque ? (
           <Limite abonne={Boolean(compte?.abonne)} />
-        ) : formulaire ? (
-          <ImportCourse enfants={enfants} />
         ) : (
-          <button
-            type="button"
-            onClick={() => setFormulaire(true)}
+          <Link
+            to="/parent?onglet=cours&ecran=ajouter"
             className={LIEN_PRINCIPAL + ' w-full sm:w-auto sm:justify-self-start sm:px-8'}
           >
             <Icone nom="photo" />
-            Photographier un cours
-          </button>
+            {brouillon > 0 ? `Reprendre vos ${brouillon} page${brouillon > 1 ? 's' : ''}` : 'Ajouter un cours'}
+          </Link>
         )}
       </div>
 
-      {/* Repliée : sept leçons à relire d'un coup cacheraient tout le reste. */}
-      {aRelire > 0 ? (
-        <div className="grid gap-4">
-          <button
-            type="button"
-            aria-expanded={relecture}
-            onClick={() => setRelecture(!relecture)}
-            className="tuile flex items-center gap-3.5 rounded-[22px] bg-gold p-4 text-left"
-          >
-            <Icone nom="feuille" taille={30} />
-            <span className="min-w-0 flex-1">
-              <strong className="block text-[17px]">
-                {aRelire} leçon{aRelire > 1 ? 's' : ''} à relire
-              </strong>
-              <span className="block text-base">L’enfant ne voit rien avant votre accord.</span>
-            </span>
-            <span className={'transition-transform ' + (relecture ? 'rotate-90' : '')}>
-              <Icone nom="droite" taille={22} />
-            </span>
-          </button>
-          {relecture ? <Validation /> : null}
-        </div>
-      ) : null}
+      <EnRoute />
 
       {lecons.isLoading ? <Loading /> : null}
       {lecons.error ? <ErrorNote error={lecons.error} /> : null}

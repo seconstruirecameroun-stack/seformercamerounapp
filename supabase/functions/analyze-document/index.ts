@@ -27,11 +27,14 @@
  * Elle ne pose pas les questions : c'est le travail de write-questions,
  * appelée ensuite pour chaque leçon. Deux appels courts valent mieux qu'un
  * long, qui dépasserait le temps accordé à une fonction.
+ *
+ * Avec « fond », elle répond dès que les pages sont acceptées, lit ensuite, et
+ * lance elle-même l'écriture des questions : le parent peut fermer la page.
  */
 
 import Anthropic from 'npm:@anthropic-ai/sdk@0.74.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
-import { base64, CORS, HONNETETE, lireJson, TON } from './maison.ts';
+import { base64, CORS, enFond, HONNETETE, lireJson, TON } from './maison.ts';
 
 /**
  * Le style maison, identique à celui de la chaîne vidéo.
@@ -155,8 +158,11 @@ Deno.serve(async (req) => {
   if (!parentId) return repondre({ erreur: 'session invalide' }, 401);
 
   let batchId: string | undefined;
+  let fond = false;
   try {
-    ({ batch_id: batchId } = await req.json());
+    const corps = await req.json();
+    batchId = corps.batch_id;
+    fond = corps.fond === true;
   } catch (_) {
     return repondre({ erreur: 'corps illisible' }, 400);
   }
@@ -187,6 +193,14 @@ Deno.serve(async (req) => {
 
   await marquer('en_lecture');
 
+  // Une lecture interrompue a pu laisser des leçons à relire. La nouvelle les
+  // remplace, mais seulement une fois réussie. Sans « fond », le téléphone
+  // s-en charge.
+  const { data: anciennes } = fond
+    ? await supabase.from('lessons').select('id').in('document_id', ids).eq('status', 'pending')
+    : { data: null };
+
+  async function lire(): Promise<Record<string, unknown>> {
   try {
     // La classe de l-enfant : elle commande les matières proposées, et elle
     // sera écrite sur chaque leçon.
@@ -350,16 +364,48 @@ Deno.serve(async (req) => {
       .update({ stage: 'a_valider', stage_error: null, lang: extrait.lecons[0].langue === 'en' ? 'en' : 'fr' })
       .in('id', ids);
 
-    return repondre({
+    if (fond) {
+      if (anciennes && anciennes.length > 0) {
+        await supabase
+          .from('lessons')
+          .update({ status: 'rejected' })
+          .in('id', anciennes.map((l) => (l as { id: string }).id))
+          .eq('status', 'pending');
+      }
+      // Chaque leçon reçoit son propre appel, donc son propre temps.
+      await Promise.all(
+        faites.map((l) =>
+          fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/write-questions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: autorisation!,
+              apikey: Deno.env.get('SUPABASE_ANON_KEY')!,
+            },
+            body: JSON.stringify({ lesson_id: l.id, fond: true }),
+          }).catch((e) => console.error('questions non lancées', l.id, e)),
+        ),
+      );
+    }
+
+    return {
       lecons: faites,
       notions: faites.reduce((n, l) => n + l.notions, 0),
       lisibilite: extrait.lisibilite ?? null,
       avertissements,
       usage: reponse.usage,
-    });
+    };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     await marquer('echec', message.slice(0, 500));
-    return repondre({ erreur: message }, 500);
+    throw e;
+  }
+  }
+
+  if (fond && enFond(lire())) return repondre({ en_cours: true }, 202);
+  try {
+    return repondre(await lire());
+  } catch (e) {
+    return repondre({ erreur: e instanceof Error ? e.message : String(e) }, 500);
   }
 });

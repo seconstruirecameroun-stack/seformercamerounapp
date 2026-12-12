@@ -130,7 +130,7 @@ export function codeHttp(e: unknown): number | null {
 export function direLaLimite(e: unknown): unknown {
   return codeHttp(e) === 402
     ? new Error(
-        'Vos nouvelles leçons sont utilisées. Les pages sont gardées : prolongez depuis l’onglet Compte, puis relancez la lecture dans « Documents importés ».',
+        'Vos nouvelles leçons sont utilisées. Les pages sont gardées : prolongez depuis l’onglet Compte, puis relancez la lecture depuis l’onglet Cours.',
       )
     : e;
 }

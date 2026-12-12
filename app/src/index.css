@@ -55,6 +55,8 @@
   --color-clay-dark: oklch(0.52 0.135 38);
   --color-gold: oklch(0.82 0.13 85);
   --color-leaf: oklch(0.62 0.09 150);
+  /* Le même vert, assez sombre pour un texte. */
+  --color-leaf-dark: oklch(0.42 0.08 150);
 
   /* Échos des illustrations : ciel, sable, menthe, lilas */
   --color-sky: oklch(0.88 0.055 230);

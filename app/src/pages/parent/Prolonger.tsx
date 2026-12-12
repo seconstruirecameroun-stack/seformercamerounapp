@@ -204,7 +204,7 @@ export default function Prolonger({ compte, formuleDemandee }: { compte: Compte;
                 ? `Votre compte est actif jusqu’au ${dateLongue(compte.fin)}.`
                 : 'Votre paiement est bien arrivé.'}
           </p>
-          <Link to="/parent?onglet=cours&envoyer=1" className={LIEN_PRINCIPAL}>
+          <Link to="/parent?onglet=cours&ecran=ajouter" className={LIEN_PRINCIPAL}>
             Photographier un cours
           </Link>
           <Link to="/parent?onglet=compte" className={LIEN_SECOND}>
