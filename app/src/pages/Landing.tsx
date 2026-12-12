@@ -401,6 +401,11 @@ export default function Landing() {
             Se connecter
           </Link>
         </p>
+        <p className="mt-1">
+          <Link to="/confidentialite" className="font-bold text-ink-2 underline">
+            Confidentialité
+          </Link>
+        </p>
       </footer>
     </main>
   );

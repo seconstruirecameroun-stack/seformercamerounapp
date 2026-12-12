@@ -5,6 +5,7 @@ import { Loading } from './components/ui';
 import LoginPage from './pages/Login';
 import ProfilePicker from './pages/ProfilePicker';
 import Landing from './pages/Landing';
+import Confidentialite from './pages/Confidentialite';
 import ParentSpace from './pages/parent/ParentSpace';
 import FicheEnfant from './pages/parent/FicheEnfant';
 import PinGate from './components/PinGate';
@@ -53,6 +54,8 @@ export default function App() {
       <Routes>
         <Route path="/connexion" element={<LoginPage />} />
         <Route path="/" element={<Accueil />} />
+        {/* Publique : Google et un parent sans compte doivent pouvoir la lire. */}
+        <Route path="/confidentialite" element={<Confidentialite />} />
         <Route
           path="/parent"
           element={
