@@ -69,7 +69,7 @@ export default function LoginPage() {
       <header className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-6">
         <Link to="/" className="inline-flex items-center gap-2">
           <Mascotte taille={36} />
-          <strong className="text-kid-sm font-black">Se Former Cameroun</strong>
+          <strong className="text-kid-sm font-black">KlassAmy</strong>
         </Link>
       </header>
 

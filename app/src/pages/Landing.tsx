@@ -141,7 +141,7 @@ export default function Landing() {
         <span className="flex min-w-0 items-center gap-2">
           <Mascotte taille={40} className="shrink-0" />
           <strong className="truncate text-kid-sm font-black sm:text-kid">
-            Se Former Cameroun
+            KlassAmy
           </strong>
         </span>
         <Link
@@ -397,7 +397,7 @@ export default function Landing() {
 
       <footer className="border-t border-line px-4 py-8 text-center text-kid-xs text-muted sm:px-6">
         <p>
-          <strong>Se Former Cameroun</strong> · Yaoundé
+          <strong>KlassAmy</strong> · Yaoundé
         </p>
         <p className="mt-1">
           Déjà un compte ?{' '}

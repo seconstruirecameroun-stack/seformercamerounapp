@@ -16,7 +16,7 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   // Un push sans contenu lisible ne doit pas laisser une notification vide :
   // mieux vaut une phrase générique que « site web » affiché par le système.
-  let message = { titre: 'Se Former Cameroun', texte: 'Niba t’attend !', url: '/' };
+  let message = { titre: 'KlassAmy', texte: 'Niba t’attend !', url: '/' };
   try {
     if (e.data) message = { ...message, ...e.data.json() };
   } catch (err) {

@@ -45,8 +45,8 @@ const fond = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${L}" h
 const POLICE = 'Segoe UI, Noto Sans, DejaVu Sans, sans-serif';
 
 const texte = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${L}" height="${H}">
-  <text x="80" y="214" font-family="${POLICE}" font-size="34" font-weight="700" fill="${C.clay}">
-    SE FORMER CAMEROUN
+  <text x="80" y="214" font-family="${POLICE}" font-size="40" font-weight="800" fill="${C.clay}">
+    KlassAmy
   </text>
   <text x="80" y="300" font-family="${POLICE}" font-size="62" font-weight="800" fill="${C.ink}">
     Les leçons du cahier,
