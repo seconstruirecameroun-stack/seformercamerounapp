@@ -1,5 +1,5 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import Banc from './pages/Banc';
 import { SessionProvider, useSession } from './lib/auth';
 import { Loading } from './components/ui';
 import LoginPage from './pages/Login';
@@ -17,6 +17,15 @@ import MonIle from './pages/child/MonIle';
 import Archipel from './pages/child/Archipel';
 import Aventure from './pages/child/Aventure';
 import NouvelleComposition from './pages/parent/NouvelleComposition';
+
+/**
+ * Le banc d'essai ne vit que sur le serveur de développement.
+ *
+ * Il montre les prénoms des enfants et s'ouvre sans connexion. À la
+ * construction du site, la condition est fausse : la page et ses composants
+ * d'essai n'entrent pas dans ce qui est publié, et /banc ramène à l'accueil.
+ */
+const Banc = import.meta.env.DEV ? lazy(() => import('./pages/Banc')) : null;
 
 /**
  * La racine a deux visages.
@@ -147,7 +156,16 @@ export default function App() {
             </RequireParent>
           }
         />
-        <Route path="/banc" element={<Banc />} />
+        {Banc ? (
+          <Route
+            path="/banc"
+            element={
+              <Suspense fallback={<Loading />}>
+                <Banc />
+              </Suspense>
+            }
+          />
+        ) : null}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </SessionProvider>

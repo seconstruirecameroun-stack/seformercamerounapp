@@ -77,10 +77,10 @@ if __name__ == '__main__':
     images, items, notions, trous = verifier()
     racine = os.path.dirname(_ICI)
     for matiere, fichier, p in paquets():
-        chemin = os.path.join(racine, 'app', 'public', fichier)
+        chemin = os.path.join(racine, 'app', 'seeds', fichier)
         io.open(chemin, 'w', encoding='utf-8', newline=chr(10)).write(
             json.dumps(p, ensure_ascii=False))
-        print("  ['%s', '/%s']," % (matiere, fichier))
+        print("  ['%s', '/seeds/%s']," % (matiere, fichier))
 
     print('%d lecons - %d notions - %d questions dont %d a trous - %d images'
           % (len(LECONS), notions, items, trous, images))

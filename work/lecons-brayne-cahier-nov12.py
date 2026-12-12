@@ -64,7 +64,7 @@ if __name__ == '__main__':
         for lecon in paquet['lecons']:
             if lecon['title'] in SANS_DATE:
                 lecon['taught_on'] = None
-        chemin = os.path.join(racine, 'app', 'public', fichier)
+        chemin = os.path.join(racine, 'app', 'seeds', fichier)
         io.open(chemin, 'w', encoding='utf-8', newline=chr(10)).write(
             json.dumps(paquet, ensure_ascii=False))
         print(chemin)

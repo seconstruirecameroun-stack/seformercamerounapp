@@ -10,15 +10,17 @@
 
 const H = window.__H, BASE = window.__BASE;
 const ENFANT = 'b1b14ffe-dc0a-4aab-8f85-3a309b333e2f';
+// Servis par le site local seulement (npm run dev), depuis app/seeds/. Ils portent
+// le prénom de l-enfant : ne jamais les remettre dans app/public/, qui est publié.
 const PAQUETS = [
-  ['Anglais', '/seed-klein-anglais-en-nov29.json'],
-  ['Droits humains', '/seed-klein-droits-humains-en-nov29.json'],
-  ['Géographie', '/seed-klein-geographie-en-nov29.json'],
-  ['Histoire', '/seed-klein-histoire-en-nov29.json'],
-  ['Métiers', '/seed-klein-metiers-en-nov29.json'],
-  ['Sciences et technologies', '/seed-klein-sciences-et-technologies-en-nov29.json'],
-  ['Éducation civique', '/seed-klein-education-civique-en-nov29.json'],
-  ['Éducation morale', '/seed-klein-education-morale-en-nov29.json'],
+  ['Anglais', '/seeds/seed-klein-anglais-en-nov29.json'],
+  ['Droits humains', '/seeds/seed-klein-droits-humains-en-nov29.json'],
+  ['Géographie', '/seeds/seed-klein-geographie-en-nov29.json'],
+  ['Histoire', '/seeds/seed-klein-histoire-en-nov29.json'],
+  ['Métiers', '/seeds/seed-klein-metiers-en-nov29.json'],
+  ['Sciences et technologies', '/seeds/seed-klein-sciences-et-technologies-en-nov29.json'],
+  ['Éducation civique', '/seeds/seed-klein-education-civique-en-nov29.json'],
+  ['Éducation morale', '/seeds/seed-klein-education-morale-en-nov29.json'],
 ];
 
 const sel = async (t, q) => {

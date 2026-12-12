@@ -601,7 +601,7 @@ def paquet():
 if __name__ == '__main__':
     images, items, notions = verifier()
     racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    chemin = os.path.join(racine, 'app', 'public', 'seed-sciences-nov.json')
+    chemin = os.path.join(racine, 'app', 'seeds', 'seed-sciences-nov.json')
     io.open(chemin, 'w', encoding='utf-8', newline='\n').write(
         json.dumps(paquet(), ensure_ascii=False))
 

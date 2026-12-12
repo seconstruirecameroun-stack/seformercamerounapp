@@ -789,7 +789,7 @@ def paquet():
 if __name__ == '__main__':
     images, items, notions, en_question = verifier()
     racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    chemin = os.path.join(racine, 'app', 'public', 'seed-klein-agri-nov.json')
+    chemin = os.path.join(racine, 'app', 'seeds', 'seed-klein-agri-nov.json')
     io.open(chemin, 'w', encoding='utf-8', newline='\n').write(
         json.dumps(paquet(), ensure_ascii=False))
 

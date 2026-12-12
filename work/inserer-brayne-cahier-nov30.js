@@ -9,10 +9,12 @@
 
 const H = window.__H, BASE = window.__BASE;
 const ENFANT = 'e84b9832-b5f6-4cb7-95b5-80f9de5f6e63';
+// Servis par le site local seulement (npm run dev), depuis app/seeds/. Ils portent
+// le prénom de l-enfant : ne jamais les remettre dans app/public/, qui est publié.
 const PAQUETS = [
-  ['ECM', '/seed-brayne-ecm-en-nov30.json'],
-  ['Sciences', '/seed-brayne-sciences-en-nov30.json'],
-  ['Mathématiques', '/seed-brayne-mathematiques-fr-nov30.json'],
+  ['ECM', '/seeds/seed-brayne-ecm-en-nov30.json'],
+  ['Sciences', '/seeds/seed-brayne-sciences-en-nov30.json'],
+  ['Mathématiques', '/seeds/seed-brayne-mathematiques-fr-nov30.json'],
 ];
 
 const sel = async (t, q) => {
