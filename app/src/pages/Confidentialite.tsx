@@ -162,7 +162,7 @@ export default function Confidentialite() {
               <strong>Anthropic</strong> lit les cours et prépare les leçons.
             </li>
             <li>
-              <strong>Google</strong> gère la connexion Google, si vous la choisissez.
+              <strong>Google</strong> gère la création des nouveaux comptes et la connexion Google.
             </li>
             <li>
               <strong>YouTube</strong> fournit les vidéos de pause proposées sur certains profils.
