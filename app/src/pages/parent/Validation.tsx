@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Chargement from '../../components/Chargement';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { BUCKET } from '../../lib/import';
+import { CLE_LECTURE, ecrireQuestions, peutEtreEnCours } from '../../lib/lecture';
 import { Button, Card, ErrorNote, Loading, Pill } from '../../components/ui';
 
 /**
@@ -230,6 +231,38 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
     setRetirees((r) => r.filter((id) => !remplies.includes(id)));
   }, [lecon.notions]);
 
+  const vides = notions.filter(estVide);
+  const occupe = useIsMutating({ mutationKey: CLE_LECTURE }) > 0;
+  const patienter = vides.length > 0 && !occupe && peutEtreEnCours(lecon.id);
+
+  const ecrire = useMutation({
+    mutationKey: CLE_LECTURE,
+    mutationFn: async () => {
+      // Les corrections d'abord : les questions s'écrivent d'après la base, et
+      // porteraient sinon sur le texte mal lu. Une notion écartée au premier
+      // essai retrouve sa chance ; la fonction l'écartera encore s'il le faut.
+      for (const n of vides) {
+        const { error } = await supabase
+          .from('notions')
+          .update({ statement: n.statement.trim(), status: 'pending' })
+          .eq('id', n.id);
+        if (error) throw error;
+        videsAuDepart.current.add(n.id);
+      }
+      const { error } = await supabase
+        .from('lessons')
+        .update({
+          title: titre.trim() || lecon.title,
+          chapter: chapitre.trim() || null,
+          summary: resume.trim(),
+        })
+        .eq('id', lecon.id);
+      if (error) throw error;
+      return ecrireQuestions(lecon.id);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['validation'] }),
+  });
+
   const publier = useMutation({
     mutationFn: async () => {
       // La leçon passe en dernier. Si le réseau lâche en route, elle reste
@@ -383,6 +416,8 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
             {notions.map((n, i) => {
               const retiree = retirees.includes(n.id);
               const vide = estVide(n);
+              // Sans questions, l'énoncé reste modifiable : c'est lui qui les fera écrire.
+              const barree = retiree && !vide;
               return (
                 <li
                   key={n.id}
@@ -419,13 +454,13 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
                   <textarea
                     className={
                       'mt-2 w-full resize-y rounded-xl border-2 px-3 py-2 text-base outline-none transition ' +
-                      (retiree
+                      (barree
                         ? 'border-transparent bg-transparent text-muted line-through'
                         : 'border-line bg-white-warm focus:border-clay')
                     }
                     rows={2}
                     value={n.statement}
-                    disabled={retiree}
+                    disabled={barree || ecrire.isPending}
                     aria-label={`Énoncé de la notion ${i + 1}`}
                     onChange={(e) => {
                       const copie = [...notions];
@@ -437,6 +472,49 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
               );
             })}
           </ul>
+
+          {vides.length > 0 ? (
+            <div className="mt-4 grid gap-3 rounded-2xl bg-gold/20 px-4 py-3">
+              <p className="text-base">
+                {toutesSansQuestions
+                  ? 'Cette leçon n’a pas encore de questions.'
+                  : vides.length > 1
+                    ? `${vides.length} notions n’ont pas de questions.`
+                    : 'Une notion n’a pas de questions.'}{' '}
+                {occupe && !ecrire.isPending
+                  ? 'Une lecture est en cours, elles arrivent peut-être.'
+                  : patienter
+                    ? 'Leur écriture est peut-être encore en cours. Revenez dans quelques minutes.'
+                    : 'Corrigez l’énoncé s’il est mal lu, puis lancez l’écriture. Elle prend une à deux minutes.'}
+              </p>
+              <Button
+                variant="secondary"
+                className="justify-self-start"
+                onClick={() => ecrire.mutate()}
+                disabled={
+                  occupe ||
+                  patienter ||
+                  publier.isPending ||
+                  rejeter.isPending ||
+                  vides.some((n) => n.statement.trim() === '')
+                }
+              >
+                {ecrire.isPending ? 'Écriture des questions…' : 'Écrire les questions'}
+              </Button>
+            </div>
+          ) : null}
+          {ecrire.error ? (
+            <div className="mt-4">
+              <ErrorNote error="Les questions n’ont pas pu être écrites. Vérifiez la connexion, puis réessayez dans quelques minutes." />
+            </div>
+          ) : null}
+          {ecrire.data && ecrire.data.avertissements.length > 0 ? (
+            <ul className="mt-4 grid gap-1 text-sm">
+              {ecrire.data.avertissements.map((a, i) => (
+                <li key={i}>{a}</li>
+              ))}
+            </ul>
+          ) : null}
 
           {publier.error ? (
             <div className="mt-4">
@@ -452,13 +530,13 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
           <div className="mt-6 border-t border-line pt-4">
             <Button
               onClick={() => publier.mutate()}
-              disabled={publier.isPending || gardees === 0 || titre.trim() === ''}
+              disabled={publier.isPending || ecrire.isPending || gardees === 0 || titre.trim() === ''}
             >
               {publier.isPending ? 'Publication…' : 'Valider et publier'}
             </Button>
             <p className="mt-2 text-sm text-muted">
               {toutesSansQuestions
-                ? 'Aucune notion n’a encore de questions. Si le cours vient d’être envoyé, elles s’écrivent et apparaîtront ici d’elles-mêmes dans une minute ou deux. Sinon, leur écriture n’a pas abouti : rejetez cette leçon, puis renvoyez les pages.'
+                ? 'La leçon pourra être publiée dès que ses questions seront écrites. Elles apparaîtront ici d’elles-mêmes.'
                 : gardees === 0
                   ? 'Gardez au moins une notion pour pouvoir publier.'
                   : 'Après publication, la leçon apparaît chez l’enfant.'}
@@ -474,7 +552,7 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
                   <Button
                     variant="danger"
                     onClick={() => rejeter.mutate()}
-                    disabled={rejeter.isPending}
+                    disabled={rejeter.isPending || ecrire.isPending}
                   >
                     {rejeter.isPending ? 'Rejet…' : 'Oui, rejeter'}
                   </Button>

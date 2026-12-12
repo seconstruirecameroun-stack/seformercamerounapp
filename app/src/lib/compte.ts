@@ -121,7 +121,7 @@ export function numeroValide(saisie: string): string | null {
 type Reponse = { statut?: Paiement['statut']; message?: string; erreur?: string };
 
 /** Le code HTTP d'un refus, ou null quand rien n'est revenu du serveur. */
-function codeHttp(e: unknown): number | null {
+export function codeHttp(e: unknown): number | null {
   const s = (e as { context?: { status?: unknown } })?.context?.status;
   return typeof s === 'number' ? s : null;
 }
