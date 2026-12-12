@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Chargement from '../../components/Chargement';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -212,6 +212,24 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
   );
   const [confirmeRejet, setConfirmeRejet] = useState(false);
 
+  // Les questions s'écrivent encore une minute après la lecture : la carte a
+  // pu s'ouvrir avant elles. Leur nombre se lit donc dans les données fraîches,
+  // et une notion retirée seulement faute de questions revient quand elles
+  // arrivent.
+  const fraiches = new Map(lecon.notions.map((n) => [n.id, n]));
+  const estVide = (n: NotionEdit) => sansQuestions(fraiches.get(n.id) ?? n);
+  const videsAuDepart = useRef(
+    new Set(lecon.notions.filter((n) => n.status !== 'rejected' && sansQuestions(n)).map((n) => n.id)),
+  );
+  useEffect(() => {
+    const remplies = lecon.notions
+      .filter((n) => videsAuDepart.current.has(n.id) && n.status !== 'rejected' && !sansQuestions(n))
+      .map((n) => n.id);
+    if (remplies.length === 0) return;
+    for (const id of remplies) videsAuDepart.current.delete(id);
+    setRetirees((r) => r.filter((id) => !remplies.includes(id)));
+  }, [lecon.notions]);
+
   const publier = useMutation({
     mutationFn: async () => {
       // La leçon passe en dernier. Si le réseau lâche en route, elle reste
@@ -295,7 +313,7 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
   const gardees = notions.filter((n) => !retirees.includes(n.id)).length;
   // Pas une seule question écrite : il n'y a rien à garder, donc rien à
   // publier, et « gardez au moins une notion » ne dirait pas pourquoi.
-  const toutesSansQuestions = notions.length > 0 && notions.every(sansQuestions);
+  const toutesSansQuestions = notions.length > 0 && notions.every(estVide);
   const champ =
     'w-full rounded-2xl border-2 border-line bg-white-warm px-4 py-3 text-base text-ink ' +
     'outline-none transition focus:border-clay';
@@ -364,7 +382,7 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
           <ul className="mt-2 grid gap-2">
             {notions.map((n, i) => {
               const retiree = retirees.includes(n.id);
-              const vide = sansQuestions(n);
+              const vide = estVide(n);
               return (
                 <li
                   key={n.id}
@@ -440,7 +458,7 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
             </Button>
             <p className="mt-2 text-sm text-muted">
               {toutesSansQuestions
-                ? 'Aucune notion n’a de questions : leur écriture n’a pas abouti. Rejetez cette leçon, puis renvoyez les pages.'
+                ? 'Aucune notion n’a encore de questions. Si le cours vient d’être envoyé, elles s’écrivent et apparaîtront ici d’elles-mêmes dans une minute ou deux. Sinon, leur écriture n’a pas abouti : rejetez cette leçon, puis renvoyez les pages.'
                 : gardees === 0
                   ? 'Gardez au moins une notion pour pouvoir publier.'
                   : 'Après publication, la leçon apparaît chez l’enfant.'}
@@ -492,6 +510,18 @@ export default function Validation() {
       if (error) throw error;
       return data as unknown as LessonPending[];
     },
+    // Une leçon lue il y a moins de dix minutes, et encore sans questions :
+    // elles s'écrivent. On relit toutes les dix secondes pour les montrer dès
+    // qu'elles arrivent, sans demander au parent de recharger la page.
+    refetchInterval: (q) =>
+      (q.state.data ?? []).some(
+        (l) =>
+          Date.now() - Date.parse(l.created_at) < 10 * 60_000 &&
+          l.notions.length > 0 &&
+          l.notions.every(sansQuestions),
+      )
+        ? 10_000
+        : false,
   });
 
   if (attente.isLoading) {

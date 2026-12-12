@@ -131,6 +131,30 @@ export default function Confidentialite() {
           </p>
         </Partie>
 
+        <Partie titre="Si vous payez par Mobile Money">
+          <p>
+            <strong>KlassAmy est gratuit pour l’instant et ne demande aucun paiement.</strong> Si un
+            abonnement vous est proposé plus tard, voici ce qui se passera quand vous paierez.
+          </p>
+          <Liste>
+            <li>
+              <strong>Ce que nous garderons :</strong> la formule choisie, le montant, la date,
+              l’opérateur (MTN ou Orange), le numéro qui paie, une référence et le résultat du
+              paiement. Cela sert à ouvrir votre abonnement, à vous montrer vos paiements et à
+              retrouver un paiement en cas de problème.
+            </li>
+            <li>
+              <strong>Ce que nous enverrons à MeSomb,</strong> le service qui transmet la demande à
+              l’opérateur : le numéro, l’opérateur, le montant et la référence. Ni votre nom, ni
+              votre adresse e-mail, ni aucune information sur votre enfant.
+            </li>
+            <li>
+              <strong>Ce que nous ne verrons jamais :</strong> votre code secret Mobile Money. Vous le
+              tapez sur votre téléphone, en dehors de KlassAmy.
+            </li>
+          </Liste>
+        </Partie>
+
         <Partie titre="L’intelligence artificielle">
           <p>
             Les photos de cours sont envoyées à Anthropic pour être lues et transformées en leçons.
@@ -163,6 +187,10 @@ export default function Confidentialite() {
             </li>
             <li>
               <strong>Google</strong> gère la création des nouveaux comptes et la connexion Google.
+            </li>
+            <li>
+              <strong>MeSomb,</strong> avec MTN ou Orange, traitera les paiements Mobile Money quand ils
+              seront ouverts.
             </li>
             <li>
               <strong>YouTube</strong> fournit les vidéos de pause proposées sur certains profils.
@@ -206,8 +234,12 @@ export default function Confidentialite() {
         <Partie titre="Combien de temps">
           <p>
             Nous gardons vos données tant que votre compte existe. Si vous demandez sa suppression,
-            nous effaçons le compte, les fiches des enfants, les cours et les résultats sous 30
-            jours.
+            nous effaçons le compte, les fiches des enfants, les cours, les résultats et la liste de
+            vos paiements sous 30 jours.
+          </p>
+          <p>
+            MeSomb et votre opérateur gardent leur propre trace des paiements, selon leurs règles.
+            Nous ne pouvons pas l’effacer à leur place.
           </p>
         </Partie>
 

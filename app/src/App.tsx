@@ -26,6 +26,7 @@ const {
   personnage: Personnage,
   ile: MonIle,
   archipel: Archipel,
+  circuits: Circuits,
   aventure: Aventure,
   nouvelleCompo: NouvelleComposition,
 } = PAGES;
@@ -196,6 +197,14 @@ export default function App() {
         {/* La grande aventure : le jeu de plateforme où chaque barrière est une question. */}
         <Route
           path="/enfant/:childId/aventure"
+          element={
+            <RequireParent>
+              <Circuits />
+            </RequireParent>
+          }
+        />
+        <Route
+          path="/enfant/:childId/aventure/:circuit"
           element={
             <RequireParent>
               <Aventure />

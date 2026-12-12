@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react';
+import type { CleCircuit } from '../../lib/circuits';
 import { MONDES, PORTES_PAR_MONDE, type SorteDeBloc, type SorteDeTrou } from '../../lib/aventure';
 import { PX } from './Decors';
 
@@ -100,6 +101,52 @@ const DESSINS: Record<SorteDeBloc, () => JSX.Element> = {
       <path d="M-7,-18 l6,4 l-2,6 M5,-20 l4,6" stroke="#513f49" strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </g>
   ),
+  panier: () => (
+    <g>
+      <circle cx={-9} cy={-16} r={6} fill="#e0574b" />
+      <circle cx={8} cy={-16} r={6} fill="#f0942f" />
+      <circle cx={0} cy={-18} r={6} fill="#f5c542" />
+      <path d="M-18,-14 H18 L13,0 H-13Z" fill="#a86c38" />
+      <path d="M-18,-14 H18 L17,-10 H-17Z" fill="#c98a50" />
+      <path d="M-9,-9 l2,9 M0,-9 v9 M9,-9 l-2,9 M-15,-5 H15" stroke="#7f4d24" strokeWidth={1.8} />
+    </g>
+  ),
+  canari: () => (
+    <g>
+      <path d="M-7,-27 H7 L5,-21 Q17,-17 16,-9 Q14,0 0,0 Q-14,0 -16,-9 Q-17,-17 -5,-21Z" fill="#a8502a" />
+      <path d="M-7,-27 H7 L6,-24 H-6Z" fill="#7e3717" />
+      <path d="M-15,-12 l5,-4 l5,4 l5,-4 l5,4 l5,-4 l5,4" stroke="#f5d9a8" strokeWidth={2} fill="none" strokeLinejoin="round" />
+      <path d="M-11,-16 q2,-3 6,-4" stroke="#cf7a4d" strokeWidth={2.4} fill="none" strokeLinecap="round" />
+    </g>
+  ),
+  sac: () => (
+    <g>
+      <path d="M-15,0 Q-21,-14 -10,-23 H10 Q21,-14 15,0Z" fill="#b98a52" />
+      <path d="M-10,-23 q-3,-5 -1,-6 q6,3 11,0 q5,3 11,0 q2,1 -1,6Z" fill="#96693a" />
+      <path d="M15,0 Q21,-14 10,-23 Q13,-10 6,0Z" fill="#9d7140" />
+      <ellipse cx={-2} cy={-11} rx={5} ry={7} fill="#7a3f1e" transform="rotate(18 -2 -11)" />
+      <path d="M-4,-16 q3,5 2,10" stroke="#d9a06c" strokeWidth={1.6} fill="none" />
+    </g>
+  ),
+  tambour: () => (
+    <g>
+      <path d="M-13,-25 Q-4,-13 -11,0 H11 Q4,-13 13,-25Z" fill="#8f4f26" />
+      <path d="M-11,-22 L-5,-12 L-9,-2 M0,-21 V-1 M11,-22 L5,-12 L9,-2" stroke="#f2d5a0" strokeWidth={1.8} fill="none" />
+      <ellipse cx={0} cy={-25} rx={13.5} ry={3.6} fill="#f8ead2" />
+      <path d="M-13.5,-25 a13.5,3.6 0 0 0 27,0" stroke="#d94f45" strokeWidth={2.4} fill="none" />
+    </g>
+  ),
+  poule: () => (
+    <g className="bete-trotte">
+      <path d="M-2,-5 v5 h-3 M5,-5 v5 h-3" stroke="#dd8a2a" strokeWidth={2.2} fill="none" strokeLinecap="round" />
+      <path d="M-13,-11 Q-12,-15 -8,-12 Q0,-9 7,-13 L16,-19 Q17,-5 6,-3 Q-9,-1 -13,-11Z" fill="#b5532a" />
+      <path d="M-2,-9 Q6,-13 11,-9 Q6,-4 -2,-9Z" fill="#8a3a1a" />
+      <path d="M-13,-11 Q-15,-17 -10,-18 Q-5,-18 -5,-11Z" fill="#c96a3a" />
+      <path d="M-13,-18 q0,-4 3,-2 q2,-3 4,2Z" fill="#e0342c" />
+      <path d="M-14,-15 l-5,1.5 l5,1.5Z" fill="#f2b233" />
+      <circle cx={-10.5} cy={-15} r={1.2} fill="#22363a" />
+    </g>
+  ),
 };
 
 export const Bloc = memo(function Bloc({ sorte, e }: { sorte: SorteDeBloc; e: number }) {
@@ -197,17 +244,27 @@ export const Arrivee = memo(function Arrivee({ e }: { e: number }) {
 
 // ── Les barrières ───────────────────────────────────────────────────────────
 
-/** Le nom de la barrière n : chaque monde en a trois sortes, qui alternent. */
-const BARRIERES = [
-  ['le tronc couché', 'le rideau de lianes', 'le pont cassé'],
-  ['la rivière', 'la clôture de bambou', 'les racines du baobab'],
-  ['le rocher géant', 'la grotte fermée', 'l’éboulement'],
+const NOMS = [
+  'le tronc couché', 'le rideau de lianes', 'le pont cassé',
+  'la rivière', 'la clôture de bambou', 'les racines du baobab',
+  'le rocher géant', 'la grotte fermée', 'l’éboulement',
+  'l’étal fermé', 'le grand livre', 'le tas de cabosses', 'la porte du palais',
 ];
+/** Les barrières de chaque circuit, qui alternent. Le Grand Tour en a trois par monde. */
+const BARRIERES: Record<Exclude<CleCircuit, 'tour'>, [number, number, number]> = {
+  marche: [4, 9, 2],
+  contes: [1, 10, 5],
+  plantation: [3, 11, 4],
+  chefferie: [4, 12, 3],
+};
 function mondeDeLaBarriere(n: number) {
   return Math.min(MONDES.length - 1, Math.floor((n - 1) / PORTES_PAR_MONDE));
 }
-export function nomDeBarriere(n: number): string {
-  return BARRIERES[mondeDeLaBarriere(n)][n % 3];
+function sorteDeBarriere(n: number, circuit: CleCircuit): number {
+  return circuit === 'tour' ? mondeDeLaBarriere(n) * 3 + (n % 3) : BARRIERES[circuit][n % 3];
+}
+export function nomDeBarriere(n: number, circuit: CleCircuit = 'tour'): string {
+  return NOMS[sorteDeBarriere(n, circuit)];
 }
 
 function Pierre({ x, y, r }: { x: number; y: number; r: number }) {
@@ -219,9 +276,9 @@ function Pierre({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-function DessinDeBarriere({ n, ouverte, fond }: { n: number; ouverte: boolean; fond: number }) {
+function DessinDeBarriere({ sorte, ouverte, fond }: { sorte: number; ouverte: boolean; fond: number }) {
   const bas = fond + 4;
-  switch (mondeDeLaBarriere(n) * 3 + (n % 3)) {
+  switch (sorte) {
     case 0: // le tronc couché
       return ouverte ? (
         <g>
@@ -349,6 +406,73 @@ function DessinDeBarriere({ n, ouverte, fond }: { n: number; ouverte: boolean; f
           )}
         </g>
       );
+    case 9: // l'étal fermé
+      return (
+        <g>
+          <path d="M-30,0 V-78 M30,0 V-78" stroke="#8a5a36" strokeWidth={6} strokeLinecap="round" />
+          {ouverte ? null : (
+            <g>
+              <rect x={-30} y={-70} width={60} height={68} rx={3} fill="#2f7fa3" />
+              <path d="M-30,-54 H30 M-30,-38 H30 M-30,-22 H30" stroke="#f5cb45" strokeWidth={4} />
+              <path d="M-18,-70 V-2 M18,-70 V-2" stroke="#236580" strokeWidth={2.4} />
+            </g>
+          )}
+          <path d="M-40,-74 L-30,-96 H30 L40,-74Z" fill="#fff6e6" />
+          <path d="M-40,-74 L-30,-96 H-18 L-24,-74Z M-8,-74 L-6,-96 H6 L8,-74Z M24,-74 L18,-96 H30 L40,-74Z" fill="#d94f45" />
+        </g>
+      );
+    case 10: // le grand livre : fermé, il barre la route ; ouvert, on passe dessus
+      return ouverte ? (
+        <g>
+          <path d="M-34,0 V-5 Q-16,-12 0,-5 Q16,-12 34,-5 V0Z" fill="#fffaf0" />
+          <path d="M-36,1 H36" stroke="#7a4fb0" strokeWidth={4} strokeLinecap="round" />
+        </g>
+      ) : (
+        <g>
+          <path d="M-24,-2 V-82 Q-24,-88 -18,-88 H22 V-2Z" fill="#7a4fb0" />
+          <path d="M22,-84 H27 V-6 H22Z" fill="#fffaf0" />
+          <path d="M-24,-4 Q-24,0 -18,0 H27 V-6 H-18 Q-24,-6 -24,-2Z" fill="#5f3a90" />
+          <path d="M-15,-88 V-6" stroke="#5f3a90" strokeWidth={3} />
+          <rect x={-7} y={-70} width={22} height={26} rx={3} fill="#f5cb45" />
+          <path d="M-2,-49 L4,-65 L10,-49 M0,-54 H8" stroke="#5f3a90" strokeWidth={2.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      );
+    case 11: // le tas de cabosses
+      return ouverte ? (
+        <g>
+          <ellipse cx={-26} cy={-5} rx={9} ry={5} fill="#e08a2e" />
+          <ellipse cx={26} cy={-5} rx={9} ry={5} fill="#c8542c" />
+        </g>
+      ) : (
+        <g>
+          {[[-24, -8], [0, -8], [24, -8], [-13, -24], [12, -24], [-22, -38], [2, -40], [22, -38], [-10, -55], [12, -55], [1, -70]].map(([x, y], i) => (
+            <g key={i} transform={`translate(${x} ${y}) rotate(${i % 2 ? 16 : -14})`}>
+              <ellipse rx={14} ry={9} fill={['#e08a2e', '#c8542c', '#eab043'][i % 3]} />
+              <path d="M-12,-2 Q0,-7 12,-2 M-12,3 Q0,7 12,3" stroke="#7d3417" strokeWidth={1.5} fill="none" opacity={0.55} />
+            </g>
+          ))}
+        </g>
+      );
+    case 12: // la porte du palais, aux piliers sculptés
+      return (
+        <g>
+          {ouverte ? null : (
+            <g>
+              <rect x={-22} y={-68} width={44} height={68} fill="#8f4f26" />
+              <path d="M0,-68 V0" stroke="#5f2f12" strokeWidth={3} />
+              <path d="M-11,-54 l6,7 l-6,7 l-6,-7z M11,-54 l6,7 l-6,7 l-6,-7z M-11,-28 l6,7 l-6,7 l-6,-7z M11,-28 l6,7 l-6,7 l-6,-7z" fill="#f2d5a0" />
+            </g>
+          )}
+          {[-29, 29].map((x) => (
+            <g key={x}>
+              <rect x={x - 7} y={-74} width={14} height={74} rx={2} fill="#6d3413" />
+              <path d={`M${x - 6},-60 l6,-6 l6,6 M${x - 6},-44 l6,-6 l6,6 M${x - 6},-28 l6,-6 l6,6 M${x - 6},-12 l6,-6 l6,6`} stroke="#f5cb45" strokeWidth={2.6} fill="none" />
+            </g>
+          ))}
+          <path d="M-48,-70 Q-16,-82 0,-104 Q16,-82 48,-70Z" fill="#c9975c" />
+          <path d="M-48,-70 Q-22,-80 -8,-94 Q-14,-80 -18,-70Z" fill="#dfb37c" />
+        </g>
+      );
     default: // l'éboulement
       return ouverte ? (
         <g>
@@ -367,11 +491,11 @@ function DessinDeBarriere({ n, ouverte, fond }: { n: number; ouverte: boolean; f
   }
 }
 
-/** Une barrière, de neuf sortes. Ouverte, la voie est libre. */
-export const Barriere = memo(function Barriere({ n, ouverte, fond, e }: { n: number; ouverte: boolean; fond: number; e: number }) {
+/** Une barrière, de treize sortes. Ouverte, la voie est libre. */
+export const Barriere = memo(function Barriere({ n, circuit, ouverte, fond, e }: { n: number; circuit: CleCircuit; ouverte: boolean; fond: number; e: number }) {
   return (
     <Dessin e={e}>
-      <DessinDeBarriere n={n} ouverte={ouverte} fond={fond} />
+      <DessinDeBarriere sorte={sorteDeBarriere(n, circuit)} ouverte={ouverte} fond={fond} />
       {ouverte ? null : (
         <g transform="translate(0 -114)">
           <path d="M-6,11 H6 L0,20Z" fill="#f3bf45" />

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useState, type MutableRefObject, type ReactNode } from 'react';
 import { jouerSon } from '../../lib/sons';
 import {
   COEURS,
@@ -14,9 +14,11 @@ import {
   type Coureur,
   type Niveau,
 } from '../../lib/aventure';
+import { CIRCUITS, type CleCircuit } from '../../lib/circuits';
 import type { Apparence } from '../avatar/apparence';
 import { Fond, PX, cadrer, useTaille } from './Decors';
 import { Arrivee, Barriere, Bloc, Cauri, FormeCauri, Pose, Tremplin, Trou } from './Obstacles';
+import { Habitant } from '../ile/Dessins';
 import PersonnageIle, { type Equipement } from '../ile/PersonnageIle';
 
 /**
@@ -96,6 +98,7 @@ export default function Piste({ niveau, coureur, coeurs, enCourse, question, app
 
   const { ref, l, h } = useTaille<HTMLDivElement>();
   const c = coureur.current;
+  const circuit = niveau.circuit ?? 'tour';
   const monde = mondeDe(c.x);
   const { echelle: e, fond, solPx, metres } = cadrer(l, h);
   // Le personnage reste à gauche : ce qui compte, c'est ce qui arrive.
@@ -123,7 +126,7 @@ export default function Piste({ niveau, coureur, coeurs, enCourse, question, app
     >
       {l > 0 ? (
         <>
-          <Fond monde={monde} l={l} h={h} camera={camera} />
+          <Fond circuit={circuit} monde={monde} l={l} h={h} camera={camera} />
 
           {niveau.obstacles.map((o, i) => {
             if (o.genre === 'porte' || !visible(o.x)) return null;
@@ -147,7 +150,7 @@ export default function Piste({ niveau, coureur, coeurs, enCourse, question, app
 
           {portes.map(({ n, x }) => (
             <Pose key={'porte' + n} x={versEcran(x)} y={solPx}>
-              <Barriere n={n} ouverte={n <= c.ouvertes} fond={fond} e={e} />
+              <Barriere n={n} circuit={circuit} ouverte={n <= c.ouvertes} fond={fond} e={e} />
             </Pose>
           ))}
 
@@ -176,7 +179,7 @@ export default function Piste({ niveau, coureur, coeurs, enCourse, question, app
           {/* Le nom du monde, seulement quand on y entre. */}
           {enCourse && c.ouvertes % PORTES_PAR_MONDE === 0 && c.ouvertes < PORTES ? (
             <p key={monde} className="annonce pointer-events-none absolute inset-x-0 top-[max(24%,7.5rem)] text-center text-kid-2xl font-bold text-ink">
-              {c.etat === 'tombe' ? '' : MONDES[monde].nom}
+              {c.etat === 'tombe' ? '' : CIRCUITS[circuit].etapes[monde]}
             </p>
           ) : null}
           {c.etat === 'tombe' || c.etat === 'trebuche' ? (
@@ -226,7 +229,7 @@ export default function Piste({ niveau, coureur, coeurs, enCourse, question, app
         {question ? null : (
           <div className="flex justify-center">
             <span className="rounded-full border-2 border-line bg-white-warm px-4 py-2">
-              <Galets ouvertes={c.ouvertes} />
+              <Galets circuit={circuit} ouvertes={c.ouvertes} />
             </span>
           </div>
         )}
@@ -235,12 +238,12 @@ export default function Piste({ niveau, coureur, coeurs, enCourse, question, app
   );
 }
 
-/** Les dix barrières du monde où l'on est, en galets : on compte, on ne lit pas un pourcentage. */
-export const Galets = memo(function Galets({ ouvertes }: { ouvertes: number }) {
+/** Les dix barrières de l'étape où l'on est, en galets : on compte, on ne lit pas un pourcentage. */
+export const Galets = memo(function Galets({ circuit, ouvertes }: { circuit: CleCircuit; ouvertes: number }) {
   const monde = Math.min(MONDES.length - 1, Math.floor(ouvertes / PORTES_PAR_MONDE));
   const ici = ouvertes - monde * PORTES_PAR_MONDE;
   return (
-    <span role="img" aria-label={`${MONDES[monde].nom} : ${ici} barrières ouvertes sur ${PORTES_PAR_MONDE}`} className="flex items-center gap-1.5">
+    <span role="img" aria-label={`${CIRCUITS[circuit].etapes[monde]} : ${ici} barrières ouvertes sur ${PORTES_PAR_MONDE}`} className="flex items-center gap-1.5">
       {Array.from({ length: PORTES_PAR_MONDE }, (_, i) => (
         <span key={i} className={'block h-4 w-4 rounded-full ' + (i < ici ? 'bg-gold' : i === ici ? 'border-[3px] border-ink bg-white-warm' : 'bg-line')} />
       ))}
@@ -248,31 +251,60 @@ export const Galets = memo(function Galets({ ouvertes }: { ouvertes: number }) {
   );
 });
 
-/** La scène arrêtée, en tête de la page d'accueil du jeu. */
-export function Vignette({ monde, apparence, equipement, energie, className }: Pick<Props, 'apparence' | 'equipement' | 'energie'> & { monde: number; className: string }) {
+/** La scène arrêtée, en tête de la page d'un circuit : l'enfant, son guide et la première barrière. */
+export function Vignette({ circuit, monde, apparence, equipement, energie, className }: Pick<Props, 'apparence' | 'equipement' | 'energie'> & { circuit: CleCircuit; monde: number; className: string }) {
+  return (
+    <Scene circuit={circuit} monde={monde} className={className}>
+      {({ echelle: e, fond, solPx, metres }) => (
+        <>
+          <Debout x={metres * 0.24 * PX * e} y={solPx} e={e * 1.5}>
+            <Personnage apparence={apparence} equipement={equipement} energie={energie} course="arret" />
+          </Debout>
+          <Debout x={metres * 0.48 * PX * e} y={solPx} e={e * 1.5}>
+            <Habitant n={CIRCUITS[circuit].personnage} />
+          </Debout>
+          <Pose x={metres * 0.79 * PX * e} y={solPx}>
+            <Barriere n={monde * PORTES_PAR_MONDE + 1} circuit={circuit} ouverte={false} fond={fond} e={e} />
+          </Pose>
+        </>
+      )}
+    </Scene>
+  );
+}
+
+/** Le paysage d'un circuit et son guide, pour sa carte dans la liste. */
+export function Apercu({ circuit, className }: { circuit: CleCircuit; className: string }) {
+  return (
+    <Scene circuit={circuit} monde={circuit === 'tour' ? 2 : 0} className={className}>
+      {({ echelle: e, solPx, metres }) => (
+        <Debout x={metres * 0.82 * PX * e} y={solPx} e={e * 1.6}>
+          <Habitant n={CIRCUITS[circuit].personnage} />
+        </Debout>
+      )}
+    </Scene>
+  );
+}
+
+function Scene({ circuit, monde, className, children }: { circuit: CleCircuit; monde: number; className: string; children: (c: ReturnType<typeof cadrer>) => ReactNode }) {
   const { ref, l, h } = useTaille<HTMLDivElement>();
-  const { echelle: e, fond, solPx, metres } = cadrer(l, h);
   return (
     <div ref={ref} aria-hidden="true" className={'relative w-full overflow-hidden ' + className}>
       {l > 0 ? (
         <>
-          <Fond monde={monde} l={l} h={h} camera={1} />
-          <Pose x={metres * 0.28 * PX * e} y={solPx}>
-            <div className="absolute rounded-[50%] bg-ink/20" style={{ width: 34 * e, height: 8 * e, left: -17 * e, top: -3 * e }} />
-            <svg width={1} height={1} className="absolute top-0 left-0 block overflow-visible">
-              <g transform={`scale(${e * 1.5})`}>
-                <Personnage apparence={apparence} equipement={equipement} energie={energie} course="arret" />
-              </g>
-            </svg>
-          </Pose>
-          <Pose x={metres * 0.55 * PX * e} y={solPx}>
-            <Bloc sorte={monde === 0 ? 'tronc' : monde === 1 ? 'termitiere' : 'rocher'} e={e} />
-          </Pose>
-          <Pose x={metres * 0.8 * PX * e} y={solPx}>
-            <Barriere n={monde * 10 + 1} ouverte={false} fond={fond} e={e} />
-          </Pose>
+          <Fond circuit={circuit} monde={monde} l={l} h={h} camera={1} />
+          {children(cadrer(l, h))}
         </>
       ) : null}
     </div>
+  );
+}
+
+function Debout({ x, y, e, children }: { x: number; y: number; e: number; children: ReactNode }) {
+  return (
+    <Pose x={x} y={y}>
+      <svg width={1} height={1} className="absolute top-0 left-0 block overflow-visible">
+        <g transform={`scale(${e})`}>{children}</g>
+      </svg>
+    </Pose>
   );
 }
