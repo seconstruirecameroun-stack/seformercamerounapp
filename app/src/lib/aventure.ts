@@ -6,7 +6,7 @@
  * l'enfant le fait sauter (un doigt sur l'écran) par-dessus les trous et les
  * rochers. Tous les quarante mètres environ, une BARRIÈRE barre la route —
  * un tronc couché, une rivière, un rocher géant. Elle ne s'ouvre qu'avec
- * une bonne réponse à une question d'un cours de novembre.
+ * une bonne réponse à une question de ses derniers cours.
  *
  *   Bonne réponse : la barrière s'ouvre, on repart.
  *   Mauvaise réponse : un cœur de moins, la correction, puis une autre
@@ -14,6 +14,9 @@
  *
  * TROIS CŒURS, PAS UN DE PLUS. Ils valent pour tout le parcours ; rien ne
  * les rend (le père a jugé les bonus de vie trop faciles).
+ *
+ * CINQ CIRCUITS (voir circuits.ts) : les mêmes règles, d'autres questions et
+ * un autre paysage.
  *
  * COMME UNE COMPOSITION. Trois mondes de dix barrières (la forêt, la
  * savane, le mont Cameroun) : trente questions au plus, comme une épreuve.
@@ -29,6 +32,7 @@
  * Tout ici est pur : le temps et le hasard sont donnés. Vérifié par
  * aventure.verif.ts ; l'écran ne fait que dessiner.
  */
+import { CIRCUITS, type CleCircuit } from './circuits';
 
 export const COEURS = 3;
 export const PORTES_PAR_MONDE = 10;
@@ -70,9 +74,9 @@ const ARRET = 0.8;
  * serpents ; la savane ses buissons d'épines, ses termitières et ses
  * phacochères ; le mont ses rochers, ses boules de pierre qui roulent et
  * ses crevasses. Certains BOUGENT (ils vont et viennent) : il faut choisir
- * son moment pour sauter.
+ * son moment pour sauter. Les circuits ont les leurs (voir circuits.ts).
  */
-export type SorteDeBloc = 'rocher' | 'tronc' | 'serpent' | 'buisson' | 'termitiere' | 'phacochere' | 'boule';
+export type SorteDeBloc = 'rocher' | 'tronc' | 'serpent' | 'buisson' | 'termitiere' | 'phacochere' | 'boule' | 'panier' | 'canari' | 'sac' | 'tambour' | 'poule';
 export type SorteDeTrou = 'eau' | 'boue' | 'crevasse';
 
 export const BLOCS: Record<SorteDeBloc, { nom: string; hauteur: number; patrouille: number }> = {
@@ -83,14 +87,12 @@ export const BLOCS: Record<SorteDeBloc, { nom: string; hauteur: number; patrouil
   termitiere: { nom: 'une termitière', hauteur: 1.0, patrouille: 0 },
   phacochere: { nom: 'un phacochère', hauteur: 0.7, patrouille: 1.5 },
   boule: { nom: 'une boule de pierre', hauteur: 0.8, patrouille: 1.0 },
+  panier: { nom: 'un panier de fruits', hauteur: 0.65, patrouille: 0 },
+  canari: { nom: 'un canari', hauteur: 0.75, patrouille: 0 },
+  sac: { nom: 'un sac de cacao', hauteur: 0.8, patrouille: 0 },
+  tambour: { nom: 'un tambour', hauteur: 0.75, patrouille: 0 },
+  poule: { nom: 'une poule', hauteur: 0.5, patrouille: 1.4 },
 };
-
-const BLOCS_DU_MONDE: SorteDeBloc[][] = [
-  ['rocher', 'tronc', 'serpent'],
-  ['buisson', 'termitiere', 'phacochere'],
-  ['rocher', 'boule', 'termitiere'],
-];
-const TROUS_DU_MONDE: SorteDeTrou[] = ['eau', 'boue', 'crevasse'];
 
 export type Obstacle =
   | { genre: 'trou'; x: number; largeur: number; sorte: SorteDeTrou }
@@ -100,7 +102,7 @@ export type Obstacle =
   /** Le tremplin de lianes : un saut deux fois plus haut. */
   | { genre: 'tremplin'; x: number };
 
-export type Niveau = { obstacles: Obstacle[]; fin: number };
+export type Niveau = { obstacles: Obstacle[]; fin: number; circuit?: CleCircuit };
 
 /** Un générateur pseudo-aléatoire simple et répétable (mulberry32). */
 export function hasard(graine: number): () => number {
@@ -136,7 +138,8 @@ export function xDuBloc(o: { x: number; sorte: SorteDeBloc }, t: number): number
  * avance, plus il y a à sauter — mais jamais deux sauts trop serrés : on
  * laisse toujours de quoi retomber.
  */
-export function construireNiveau(graine: number): Niveau {
+export function construireNiveau(graine: number, circuit: CleCircuit = 'tour'): Niveau {
+  const { blocs, trous } = CIRCUITS[circuit];
   const r = hasard(graine);
   const obstacles: Obstacle[] = [];
   for (let n = 1; n <= PORTES; n++) {
@@ -158,9 +161,9 @@ export function construireNiveau(graine: number): Niveau {
         continue;
       }
       if (de < 0.5) {
-        obstacles.push({ genre: 'trou', x, largeur: 1.4 + r() * (0.5 + monde * 0.2), sorte: TROUS_DU_MONDE[monde] });
+        obstacles.push({ genre: 'trou', x, largeur: 1.4 + r() * (0.5 + monde * 0.2), sorte: trous[monde] });
       } else {
-        const sortes = BLOCS_DU_MONDE[monde];
+        const sortes = blocs[monde];
         obstacles.push({ genre: 'bloc', x, sorte: sortes[Math.floor(r() * sortes.length)] });
       }
       // Juste après : un cauri, parfois en hauteur.
@@ -168,7 +171,7 @@ export function construireNiveau(graine: number): Niveau {
     }
   }
   obstacles.sort((a, b) => a.x - b.x);
-  return { obstacles, fin: xDeLaPorte(PORTES) + 30 };
+  return { obstacles, fin: xDeLaPorte(PORTES) + 30, circuit };
 }
 
 // ── Le coureur ──────────────────────────────────────────────────────────────

@@ -3,7 +3,7 @@
 Décidé le 12 décembre 2026. Ce document fait foi pour tous les textes de l'app.
 La maquette des écrans : https://claude.ai/artifact/6T4f2b4F4PSuLHo5cKchcC
 
-Rien n'est encore codé.
+Ce qui est déjà codé est dit à la fin, dans « L'ordre des travaux ».
 
 ## La règle des trois niveaux
 
@@ -112,6 +112,6 @@ Les deux frères d'abord, puis des amis invités (2 à 4), puis la classe, avec 
 
 1. Fait dans le code : le mois suit le calendrier (dans l'archipel, chaque mois ajoute ses îlots à ceux de novembre) et les étoiles sont des K-Points.
 2. Fait dans le code : les quatre onglets et Ma case.
-3. Les circuits.
+3. Fait dans le code : les cinq circuits (La Revanche viendra plus tard).
 4. Les équipes de classe et l'échelle unique des grades.
 5. Les Grands Chantiers, puis Mes amis.

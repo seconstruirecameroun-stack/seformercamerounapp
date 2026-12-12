@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useSession } from '../../lib/auth';
@@ -7,17 +7,16 @@ import { toutLire } from '../../lib/toutLire';
 import { recordAttempt } from '../../lib/progress';
 import { rangDeLaClasse } from '../../lib/saisie';
 import { jouerSon } from '../../lib/sons';
-import { moisAJouer } from '../../lib/mois';
-import { tirerQuestions, type LeconPourTirage } from '../../lib/composition';
+import { circuitDe, etapesFaites, leconsDuCircuit, type Circuit } from '../../lib/circuits';
+import { tirerQuestions } from '../../lib/composition';
 import {
   COEURS,
   DEPART_AVENTURE,
   PARTIE_NEUVE,
   PORTES,
+  PORTES_PAR_MONDE,
   QUESTIONS_A_TIRER,
-  classement,
   construireNiveau,
-  debutDeSemaine,
   distanceDe,
   notionsARefaire,
   partagerReponses,
@@ -28,7 +27,6 @@ import {
   ouvrir,
   repondre,
   type Coureur,
-  type Essai,
   type Niveau,
   type Partie,
 } from '../../lib/aventure';
@@ -37,9 +35,8 @@ import ItemPlayer, { type Reponse } from '../../components/items/ItemPlayer';
 import Comprendre from '../../components/aventure/Comprendre';
 import Piste, { Galets, Vignette } from '../../components/aventure/Piste';
 import { nomDeBarriere } from '../../components/aventure/Obstacles';
-import Onglets from '../../components/Onglets';
-import Duel from '../../components/jeu/Duel';
-import { chargerDuel } from '../../lib/duel';
+import Classement from '../../components/aventure/Classement';
+import { useEnfantEtFrere, useLeconsDeLAventure, useParcours } from '../../components/aventure/donnees';
 import { ErrorNote, Loading } from '../../components/ui';
 import type { ItemRow } from '../../types/db';
 
@@ -51,85 +48,27 @@ import type { ItemRow } from '../../types/db';
 
 type Phase = 'accueil' | 'prepare' | 'jeu' | 'question' | 'fin';
 
-type EnfantClasse = { first_name: string; class_id: string | null; classes: { rank: number; code: string } | null };
-
+/** La page d'un circuit ; une adresse inconnue ramène à la liste. */
 export default function Aventure() {
+  const { childId, circuit } = useParams();
+  const c = circuitDe(circuit);
+  return c ? <Course key={c.cle} circuit={c} /> : <Navigate to={`/enfant/${childId}/aventure`} replace />;
+}
+
+function Course({ circuit }: { circuit: Circuit }) {
   const { childId } = useParams();
   const { session } = useSession();
   const parentId = session?.user.id ?? null;
   const client = useQueryClient();
   const { calcul, reglages } = usePersonnage(childId);
 
-  const enfant = useQuery({
-    queryKey: ['aventure-enfant', childId],
-    enabled: Boolean(childId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('children').select('first_name, class_id, classes(rank, code)').eq('id', childId!).single();
-      if (error) throw error;
-      return data as unknown as EnfantClasse;
-    },
-  });
-  const fratrie = useQuery({
-    queryKey: ['fratrie', childId],
-    enabled: Boolean(childId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('children').select('id, first_name').neq('id', childId!).order('created_at');
-      if (error) throw error;
-      return (data ?? []) as Array<{ id: string; first_name: string }>;
-    },
-  });
-  const frere = fratrie.data?.[0] ?? null;
-
-  // Les cours récents de sa classe, avec leurs questions, pour le tirage.
-  const lecons = useQuery({
-    queryKey: ['aventure-lecons', enfant.data?.class_id],
-    enabled: Boolean(enfant.data?.class_id),
-    queryFn: async (): Promise<Array<LeconPourTirage & { titre: string; matiere: string; date: string | null }>> => {
-      const { data, error } = await supabase
-        .from('lessons')
-        .select('id, title, taught_on, subjects(label), notions(id, status, items(id, level, status))')
-        .eq('status', 'approved')
-        .eq('class_id', enfant.data!.class_id!);
-      if (error) throw error;
-      type Brut = {
-        id: string;
-        title: string;
-        taught_on: string | null;
-        subjects: { label: string } | { label: string }[] | null;
-        notions: Array<{ id: string; status: string; items: Array<{ id: string; level: number; status: string }> | null }> | null;
-      };
-      const prets = ((data ?? []) as unknown as Brut[])
-        .map((l) => ({
-          id: l.id,
-          titre: l.title,
-          matiere: (Array.isArray(l.subjects) ? l.subjects[0]?.label : l.subjects?.label) ?? 'Autres cours',
-          date: l.taught_on,
-          notions: (l.notions ?? [])
-            .filter((n) => n.status === 'approved')
-            .map((n) => ({ id: n.id, items: (n.items ?? []).filter((i) => i.status === 'approved') }))
-            .filter((n) => n.items.length > 0),
-        }))
-        .filter((l) => l.notions.length > 0);
-      const mois = moisAJouer(prets.map((l) => l.date), new Date().toISOString());
-      return prets.filter((l) => mois.some((m) => l.date?.startsWith(m)));
-    },
-  });
-
+  const { enfant, fratrie, frere } = useEnfantEtFrere(childId);
+  const lecons = useLeconsDeLAventure(enfant.data?.class_id);
+  // Les questions viennent de ses cours à lui ; les notions à reprendre, elles,
+  // peuvent venir d'un autre circuit : on garde donc aussi la liste entière.
+  const siennes = useMemo(() => leconsDuCircuit(lecons.data ?? [], circuit.cle, new Date().toISOString()), [lecons.data, circuit.cle]);
   const enfants = [childId!, ...(frere ? [frere.id] : [])];
-  const essais = useQuery({
-    queryKey: ['aventures', ...enfants],
-    enabled: Boolean(childId) && fratrie.isSuccess,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('aventures')
-        .select('child_id, distance, fautes, created_at')
-        .in('child_id', enfants)
-        .order('created_at', { ascending: false })
-        .limit(500);
-      if (error) throw error;
-      return (data ?? []) as Essai[];
-    },
-  });
+  const essais = useParcours(enfants, Boolean(childId) && fratrie.isSuccess);
 
   // Les notions à comprendre : celles des questions ratées à la dernière
   // aventure. Tant qu'elles ne sont pas comprises (toutes leurs marches
@@ -163,12 +102,6 @@ export default function Aventure() {
       );
       return partagerReponses(depuis, a);
     },
-  });
-
-  const duel = useQuery({
-    queryKey: ['duel', childId],
-    enabled: Boolean(childId),
-    queryFn: () => chargerDuel(childId!),
   });
 
   // ── La partie ─────────────────────────────────────────────────────────────
@@ -234,26 +167,26 @@ export default function Aventure() {
   const bloquee = aRefaire.some((c) => !c.comprise);
 
   async function partir() {
-    if (!lecons.data || !parentId || !childId || bloquee || rangement) return;
+    if (siennes.length === 0 || !parentId || !childId || bloquee || rangement) return;
     setErreur(null);
     setPhase('prepare');
     try {
       const graine = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
       // Un ordre neuf à chaque aventure : les leçons et leurs notions mélangées.
-      const melangees = melanger(lecons.data, graine).map((l, i) => ({ ...l, notions: melanger(l.notions, graine + i + 1) }));
+      const melangees = melanger(siennes, graine).map((l, i) => ({ ...l, notions: melanger(l.notions, graine + i + 1) }));
       const ids = tirerQuestions(melangees, QUESTIONS_A_TIRER);
       const { data, error } = await supabase.from('items').select('*').in('id', ids);
       if (error) throw error;
       const par = new Map((data as ItemRow[]).map((i) => [i.id, i]));
       const items = ids.map((id) => par.get(id)).filter((i): i is ItemRow => Boolean(i));
-      const ligne = await supabase.from('aventures').insert({ child_id: childId, parent_id: parentId }).select('id').single();
+      const ligne = await supabase.from('aventures').insert({ child_id: childId, parent_id: parentId, circuit: circuit.cle }).select('id').single();
       if (ligne.error) throw ligne.error;
       essaiId.current = (ligne.data as { id: string }).id;
       setQuestions(items);
       setQi(0);
       setPartie(PARTIE_NEUVE);
       setCorrige(null);
-      setNiveau(construireNiveau(graine));
+      setNiveau(construireNiveau(graine, circuit.cle));
       coureur.current = DEPART_AVENTURE;
       setPhase('jeu');
     } catch (e) {
@@ -354,33 +287,45 @@ export default function Aventure() {
 
   const prenom = enfant.data.first_name;
   const noms = new Map([[childId!, prenom], ...(frere ? [[frere.id, frere.first_name] as [string, string]] : [])]);
-  const semaine = debutDeSemaine(new Date());
-  const tableau = classement(essais.data ?? [], semaine, enfants);
-  const record = meilleur((essais.data ?? []).filter((e) => e.child_id === childId));
+  const record = meilleur((essais.data ?? []).filter((e) => e.child_id === childId && e.circuit === circuit.cle));
+  const faites = etapesFaites(record?.portes ?? 0);
   const c = coureur.current;
 
   if (phase === 'accueil' || phase === 'prepare' || phase === 'fin' || !niveau) {
     const fin = phase === 'fin' && niveau;
     return (
-      <main className="enfant mx-auto w-full max-w-5xl space-y-4 pb-16 sm:p-4 lg:p-6">
+      <main className="enfant mx-auto w-full max-w-3xl space-y-4 pb-16 sm:p-4 lg:p-6">
         {/* La scène d'abord : on voit le jeu avant de lire quoi que ce soit. */}
         <section className="relative overflow-hidden rounded-b-[var(--radius-card)] sm:rounded-[var(--radius-card)]">
           <Vignette
+            circuit={circuit.cle}
             monde={fin ? mondeDe(c.x) : 0}
             apparence={reglages.apparence}
             equipement={calcul.porte}
             energie={calcul.energie}
             className="h-[clamp(250px,42dvh,440px)]"
           />
-          <h1 className="absolute top-3 right-3 left-4 flex min-h-14 items-center text-kid-lg leading-tight font-bold sm:text-kid-xl">La grande aventure</h1>
+          <Link
+            to={`/enfant/${childId}/aventure`}
+            aria-label="Retour aux circuits"
+            className="absolute top-3 left-3 grid size-14 place-items-center rounded-full bg-white-warm shadow-[var(--shadow-tile)]"
+          >
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </Link>
         </section>
 
         <div className="space-y-4 px-4 sm:px-0">
+        <div>
+          <h1 className="text-kid-xl leading-tight font-bold">{circuit.nom}</h1>
+          <p className="text-kid-sm text-ink-2">{circuit.matieres}</p>
+        </div>
         {fin ? (
           <section className="rounded-[var(--radius-card)] bg-gold/35 p-5 text-center">
             <p className="text-kid font-bold">
               {finRaison.current === 'sommet'
-                ? 'Tu as atteint le sommet !'
+                ? circuit.victoire
                 : finRaison.current === 'coeurs'
                   ? 'Plus de cœur. Bien couru !'
                   : finRaison.current === 'questions'
@@ -413,8 +358,15 @@ export default function Aventure() {
           />
         ) : null}
 
-        {bloquee ? null : (lecons.data ?? []).length === 0 ? (
-          <p className="text-center text-kid-sm font-bold text-ink-2">Pas encore de questions pour ta classe.</p>
+        {fin || bloquee ? null : (
+          <div className="rounded-[var(--radius-tile)] bg-sand px-4 py-3">
+            <p className="text-kid leading-snug font-medium">« {circuit.parole} »</p>
+            <p className="mt-1 text-kid-sm font-bold">{circuit.guide}</p>
+          </div>
+        )}
+
+        {bloquee ? null : siennes.length === 0 ? (
+          <p className="text-center text-kid-sm font-bold text-ink-2">Pas encore de cours pour ce circuit.</p>
         ) : (
           <button
             type="button"
@@ -422,48 +374,40 @@ export default function Aventure() {
             onClick={() => void partir()}
             className="mx-auto block min-h-[68px] w-full max-w-xl rounded-full bg-clay px-4 text-kid-lg font-bold text-white-warm shadow-[0_4px_0_var(--color-clay-dark)] disabled:opacity-60"
           >
-            {rangement ? 'On garde ton parcours…' : phase === 'prepare' ? 'On prépare la route…' : fin ? 'Repartir à l’aventure ▶' : 'Partir à l’aventure ▶'}
+            {rangement ? 'On garde ton parcours…' : phase === 'prepare' ? 'On prépare la route…' : fin ? 'Repartir' : 'Partir'}
           </button>
         )}
-        <div className="grid gap-4 md:grid-cols-2">
-        {/* Le classement de la semaine entre frères : il repart à zéro chaque lundi. */}
-        <section className={'rounded-[var(--radius-card)] bg-white-warm p-5' + (fin ? ' md:col-span-2' : '')}>
-          <h2 className="text-kid-lg font-bold">Le plus loin cette semaine</h2>
-          <ol className="mt-2 space-y-2">
-            {tableau.map((l, i) => (
-              <li
-                key={l.child_id}
-                className={
-                  'flex items-center gap-3 rounded-2xl border-2 px-3 py-2 ' +
-                  (l.child_id === childId ? 'border-ink bg-gold/30' : 'border-line')
-                }
-              >
-                <span className="text-kid-lg font-black">{l.distance === 0 ? '·' : i === 0 ? '🥇' : '🥈'}</span>
-                <span className="flex-1 text-kid font-black">{noms.get(l.child_id)}</span>
-                <span className="text-kid font-black tabular-nums">{l.distance} m</span>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-2 text-kid-xs font-bold text-ink-2">
-            Chacun répond aux questions de SA classe. Le classement repart à zéro lundi.
-            {record ? ` Ton record : ${record.distance} m.` : ''}
-          </p>
-        </section>
-
         {fin ? null : (
-          <section className="rounded-[var(--radius-card)] bg-white-warm p-5">
-            <h2 className="text-kid-lg font-bold">Comment on joue</h2>
-            <ul className="mt-3 space-y-3 text-kid-sm leading-snug font-medium">
-              <li>Touche l’écran pour sauter les trous et les obstacles.</li>
-              <li>Une barrière ? Réponds juste à une question de tes derniers cours pour l’ouvrir.</li>
-              <li>Une faute coûte un cœur. Tu en as {COEURS} pour tout le parcours : réfléchis bien.</li>
-            </ul>
+          <section className="rounded-[var(--radius-card)] border border-line bg-white-warm p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h2 className="text-kid-lg font-bold">Le chemin</h2>
+              <p className="text-kid-sm font-bold tabular-nums">{record && record.distance > 0 ? `Record ${record.distance} m` : `${COEURS} cœurs au départ`}</p>
+            </div>
+            <ol className="mt-3 space-y-2">
+              {circuit.etapes.map((nom, k) => (
+                <li key={nom} className="flex min-h-[54px] items-center gap-3">
+                  <span
+                    className={
+                      'grid size-11 shrink-0 place-items-center rounded-full text-kid font-bold ' +
+                      (faites[k] === PORTES_PAR_MONDE ? 'bg-gold' : faites[k] > 0 || k === 0 || faites[k - 1] === PORTES_PAR_MONDE ? 'bg-ink text-white-warm' : 'bg-line')
+                    }
+                  >
+                    {faites[k] === PORTES_PAR_MONDE ? '✓' : k + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-kid leading-tight font-bold">{nom}</span>
+                    <span className="block text-kid-sm text-ink-2">
+                      {faites[k] === PORTES_PAR_MONDE ? 'Les 10 barrières ouvertes' : faites[k] > 0 ? `${faites[k]} barrière${faites[k] > 1 ? 's' : ''} sur 10` : '10 barrières à ouvrir'}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
           </section>
         )}
+
+        <Classement titre="Le plus loin cette semaine" circuit={circuit.cle} parcours={essais.data ?? []} noms={noms} childId={childId!} />
         </div>
-        {duel.data && !fin ? <Duel duel={duel.data} childId={childId!} /> : null}
-        </div>
-        {phase === 'prepare' ? null : <Onglets childId={childId!} ici="aventure" />}
       </main>
     );
   }
@@ -501,10 +445,10 @@ export default function Aventure() {
             <div className="mx-auto max-w-2xl">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <p className="text-kid-sm font-semibold">
-                  Barrière {c.porte} : {nomDeBarriere(c.porte)}
+                  Barrière {c.porte} : {nomDeBarriere(c.porte, circuit.cle)}
                 </p>
                 <span className="hidden sm:block">
-                  <Galets ouvertes={c.ouvertes} />
+                  <Galets circuit={circuit.cle} ouvertes={c.ouvertes} />
                 </span>
               </div>
               {/* De quel cours vient la question : la matière, le titre, le jour. */}
