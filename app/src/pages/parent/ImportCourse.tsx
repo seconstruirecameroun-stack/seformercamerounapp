@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { direLaLimite } from '../../lib/compte';
+import { CLE_LECTURE, ecrireQuestions, lireEnvoi } from '../../lib/lecture';
 import { importerCours, TAILLE_MAX, TYPES_ACCEPTES } from '../../lib/import';
 import type { FichierRefuse } from '../../lib/import';
 import { Button, Card, ErrorNote, Pill } from '../../components/ui';
@@ -42,6 +42,7 @@ export default function ImportCourse({ enfants }: { enfants: ChildOption[] }) {
   const [bilan, setBilan] = useState<Bilan | null>(null);
 
   const envoi = useMutation({
+    mutationKey: CLE_LECTURE,
     mutationFn: async (): Promise<Bilan> => {
       const { data: auth } = await supabase.auth.getUser();
       const parentId = auth.user?.id;
@@ -83,16 +84,9 @@ export default function ImportCourse({ enfants }: { enfants: ChildOption[] }) {
       setRefuses(depot.refuses);
 
       setAvancement('Lecture du cahier…');
-      const lu = await etape('Lecture du cahier', () =>
-        supabase.functions.invoke('analyze-document', { body: { batch_id: depot.batchId } }),
-      );
-      if (lu.error) throw direLaLimite(lu.error);
-      const lecture = lu.data as {
-        lecons: Array<{ id: string; titre: string; notions: number }>;
-        avertissements?: string[];
-      };
+      const lecture = await etape('Lecture du cahier', () => lireEnvoi(depot.batchId));
 
-      const avertissements = [...(lecture.avertissements ?? [])];
+      const avertissements = [...lecture.avertissements];
       const lecons: Bilan['lecons'] = [];
 
       // Une leçon à la fois : un appel court aboutit, et une panne au milieu
@@ -102,17 +96,16 @@ export default function ImportCourse({ enfants }: { enfants: ChildOption[] }) {
         setAvancement(
           `Questions de « ${L.titre} » (${i + 1} sur ${lecture.lecons.length})…`,
         );
-        const q = await supabase.functions.invoke('write-questions', {
-          body: { lesson_id: L.id },
-        });
-        if (q.error) {
-          avertissements.push(`« ${L.titre} » : questions non écrites (${q.error.message}).`);
+        try {
+          const res = await ecrireQuestions(L.id);
+          avertissements.push(...res.avertissements);
+          lecons.push({ titre: L.titre, notions: res.notions, questions: res.questions });
+        } catch (_) {
+          avertissements.push(
+            `« ${L.titre} » : les questions n’ont pas pu être écrites. Relancez-les depuis la leçon, dans « À valider ».`,
+          );
           lecons.push({ titre: L.titre, notions: L.notions, questions: 0 });
-          continue;
         }
-        const res = q.data as { questions: number; notions: number; avertissements?: string[] };
-        avertissements.push(...(res.avertissements ?? []));
-        lecons.push({ titre: L.titre, notions: res.notions, questions: res.questions });
       }
 
       return { lecons, avertissements };
@@ -131,6 +124,8 @@ export default function ImportCourse({ enfants }: { enfants: ChildOption[] }) {
     onError: () => {
       setAvancement(null);
       // Les pages déposées restent : elles se relancent depuis les documents.
+      // Et la lecture a pu aboutir sans que la réponse nous revienne.
+      qc.invalidateQueries({ queryKey: ['validation'] });
       qc.invalidateQueries({ queryKey: ['documents'] });
       qc.invalidateQueries({ queryKey: ['compte'] });
     },

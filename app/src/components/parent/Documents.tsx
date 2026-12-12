@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { direLaLimite } from '../../lib/compte';
+import { CLE_LECTURE, ecrireQuestions, lectureCoincee, lireEnvoi } from '../../lib/lecture';
 import { Button, Card, ErrorNote, Loading, Pill, Vide } from '../ui';
 
 const ETAPES: Record<string, string> = {
@@ -18,55 +18,54 @@ const ETAPES: Record<string, string> = {
  * C'est le candidat naturel pour « une leçon », mais rien n'est figé : le
  * découpage réel se décide à l'extraction, puis se corrige à la validation.
  */
-function BoutonLecture({ batchId, stage }: { batchId: string | null; stage: string }) {
+function BoutonLecture({ batchId, stage, deposeLe }: { batchId: string; stage: string; deposeLe: string }) {
   const qc = useQueryClient();
+  const occupe = useIsMutating({ mutationKey: CLE_LECTURE }) > 0;
   const lire = useMutation({
+    mutationKey: CLE_LECTURE,
     mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke('analyze-document', {
-        body: { batch_id: batchId },
-      });
-      if (error) throw direLaLimite(error);
-      const lecture = data as {
-        lecons?: Array<{ id: string; titre: string; notions: number }>;
-        notions?: number;
-        avertissements?: string[];
-      };
+      const lecture = await lireEnvoi(batchId);
 
       // La relance enchaîne comme l'envoi : une lecture sans questions donne
       // une leçon que l'enfant peut lire mais pas jouer.
-      const avertissements = [...(lecture.avertissements ?? [])];
+      const avertissements = [...lecture.avertissements];
       let questions = 0;
-      for (const L of lecture.lecons ?? []) {
-        const q = await supabase.functions.invoke('write-questions', {
-          body: { lesson_id: L.id },
-        });
-        if (q.error) {
-          avertissements.push(`« ${L.titre} » : questions non écrites (${q.error.message}).`);
-          continue;
+      for (const L of lecture.lecons) {
+        try {
+          const res = await ecrireQuestions(L.id);
+          questions += res.questions;
+          avertissements.push(...res.avertissements);
+        } catch (_) {
+          avertissements.push(
+            `« ${L.titre} » : les questions n’ont pas pu être écrites. Relancez-les depuis la leçon, dans « À valider ».`,
+          );
         }
-        const res = q.data as { questions: number; avertissements?: string[] };
-        questions += res.questions;
-        avertissements.push(...(res.avertissements ?? []));
       }
-      return { notions: lecture.notions, questions, avertissements };
+      return { notions: lecture.lecons.reduce((n, l) => n + l.notions, 0), questions, avertissements };
     },
-    onSuccess: () => {
+    // Même après une erreur : la lecture a pu aboutir sans réponse.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['documents'] });
       qc.invalidateQueries({ queryKey: ['validation'] });
       qc.invalidateQueries({ queryKey: ['compte'] });
     },
   });
 
-  if (!batchId) return null;
+  // La lecture suit son cours, ici ou sur un autre téléphone : rien à relancer.
+  const coincee = stage === 'en_lecture' && !lire.isPending && lectureCoincee(batchId, deposeLe);
+  if (stage === 'en_lecture' && !lire.isPending && !coincee && !lire.error) return null;
 
   return (
     <div className="mt-2">
+      {coincee ? (
+        <p className="mb-2 text-sm">La lecture s’est interrompue. Les pages sont gardées, vous pouvez la relancer.</p>
+      ) : null}
       <Button
         variant="secondary"
         onClick={() => lire.mutate()}
-        disabled={lire.isPending || stage === 'en_lecture'}
+        disabled={occupe || (stage === 'en_lecture' && !coincee)}
       >
-        {lire.isPending ? 'Lecture en cours…' : stage === 'echec' ? 'Relancer la lecture' : 'Lire ce cours'}
+        {lire.isPending ? 'Lecture en cours…' : stage === 'importe' ? 'Lire ce cours' : 'Relancer la lecture'}
       </Button>
       {lire.error ? (
         <div className="mt-2">
@@ -167,8 +166,8 @@ export default function Documents() {
               {enEchec?.stage_error ? (
                 <p className="mt-2 text-sm font-semibold text-clay-dark">{enEchec.stage_error}</p>
               ) : null}
-              {tete.stage === 'importe' || tete.stage === 'echec' ? (
-                <BoutonLecture batchId={tete.batch_id} stage={tete.stage} />
+              {tete.batch_id && ['importe', 'echec', 'en_lecture'].includes(tete.stage) ? (
+                <BoutonLecture batchId={tete.batch_id} stage={tete.stage} deposeLe={tete.created_at} />
               ) : null}
             </li>
           );
