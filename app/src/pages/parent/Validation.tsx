@@ -34,7 +34,20 @@ type NotionEdit = {
   kind: string;
   statement: string;
   sort_order: number;
+  /** « rejected » quand l'écriture des questions l'a écartée faute de questions valides. */
+  status: string;
+  /** Le nombre de questions écrites pour elle, tel que le renvoie `items(count)`. */
+  items: { count: number }[] | null;
 };
+
+/**
+ * Une notion sans questions n'apprend rien à l'enfant. Publiée, elle lui
+ * montrerait une vignette impossible à gagner, et une notion « à revoir »
+ * pour toujours.
+ */
+function sansQuestions(n: NotionEdit): boolean {
+  return (n.items?.[0]?.count ?? 0) === 0;
+}
 
 type LessonPending = {
   id: string;
@@ -191,21 +204,21 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
   const [notions, setNotions] = useState<NotionEdit[]>(
     [...lecon.notions].sort((a, b) => a.sort_order - b.sort_order),
   );
-  const [retirees, setRetirees] = useState<string[]>([]);
+  // Ce que l'écriture des questions a écarté, et ce qui n'a pas de questions,
+  // part retiré. Avant, tout partait « gardé », et publier réapprouvait les
+  // notions que la machine avait justement écartées.
+  const [retirees, setRetirees] = useState<string[]>(() =>
+    lecon.notions.filter((n) => n.status === 'rejected' || sansQuestions(n)).map((n) => n.id),
+  );
   const [confirmeRejet, setConfirmeRejet] = useState(false);
 
   const publier = useMutation({
     mutationFn: async () => {
-      const { error: errLecon } = await supabase
-        .from('lessons')
-        .update({
-          title: titre.trim(),
-          chapter: chapitre.trim() || null,
-          summary: resume.trim(),
-          status: 'approved',
-        })
-        .eq('id', lecon.id);
-      if (errLecon) throw errLecon;
+      // La leçon passe en dernier. Si le réseau lâche en route, elle reste
+      // « à valider », et un second appui finit le travail. Publiée en
+      // premier, elle quittait la file à moitié écrite, sans retour possible.
+      const gardeesIds = notions.filter((n) => !retirees.includes(n.id)).map((n) => n.id);
+      const retireesIds = notions.filter((n) => retirees.includes(n.id)).map((n) => n.id);
 
       for (const n of notions) {
         const { error } = await supabase
@@ -217,6 +230,31 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
           .eq('id', n.id);
         if (error) throw error;
       }
+
+      // Les questions et les explications naissent « en attente », et
+      // l'enfant ne voit que ce qui est approuvé. Sans cette étape, la leçon
+      // publiée s'ouvrait sur zéro question, et comptait pourtant comme finie.
+      for (const table of ['items', 'explanations'] as const) {
+        for (const [ids, statut] of [
+          [gardeesIds, 'approved'],
+          [retireesIds, 'rejected'],
+        ] as const) {
+          if (ids.length === 0) continue;
+          const { error } = await supabase.from(table).update({ status: statut }).in('notion_id', ids);
+          if (error) throw error;
+        }
+      }
+
+      const { error: errLecon } = await supabase
+        .from('lessons')
+        .update({
+          title: titre.trim(),
+          chapter: chapitre.trim() || null,
+          summary: resume.trim(),
+          status: 'approved',
+        })
+        .eq('id', lecon.id);
+      if (errLecon) throw errLecon;
 
       // Les documents suivent l'état de ce qu'ils ont produit. La leçon ne
       // pointe que vers la première page, on remonte donc à l'envoi entier
@@ -255,6 +293,9 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
   });
 
   const gardees = notions.filter((n) => !retirees.includes(n.id)).length;
+  // Pas une seule question écrite : il n'y a rien à garder, donc rien à
+  // publier, et « gardez au moins une notion » ne dirait pas pourquoi.
+  const toutesSansQuestions = notions.length > 0 && notions.every(sansQuestions);
   const champ =
     'w-full rounded-2xl border-2 border-line bg-white-warm px-4 py-3 text-base text-ink ' +
     'outline-none transition focus:border-clay';
@@ -323,6 +364,7 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
           <ul className="mt-2 grid gap-2">
             {notions.map((n, i) => {
               const retiree = retirees.includes(n.id);
+              const vide = sansQuestions(n);
               return (
                 <li
                   key={n.id}
@@ -338,6 +380,7 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
                     <button
                       type="button"
                       aria-pressed={!retiree}
+                      disabled={vide}
                       className={
                         'rounded-full px-3 py-1 text-sm font-bold transition ' +
                         (retiree
@@ -350,7 +393,7 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
                         )
                       }
                     >
-                      {retiree ? '✕ Retirée' : '✓ Gardée'}
+                      {vide ? 'Sans questions' : retiree ? '✕ Retirée' : '✓ Gardée'}
                     </button>
                   </div>
                   {/* La bordure est visible : une zone de saisie transparente
@@ -396,9 +439,11 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
               {publier.isPending ? 'Publication…' : 'Valider et publier'}
             </Button>
             <p className="mt-2 text-sm text-muted">
-              {gardees === 0
-                ? 'Gardez au moins une notion pour pouvoir publier.'
-                : 'Après publication, la leçon apparaît chez l’enfant.'}
+              {toutesSansQuestions
+                ? 'Aucune notion n’a de questions : leur écriture n’a pas abouti. Rejetez cette leçon, puis renvoyez les pages.'
+                : gardees === 0
+                  ? 'Gardez au moins une notion pour pouvoir publier.'
+                  : 'Après publication, la leçon apparaît chez l’enfant.'}
             </p>
 
             {/* L'action destructrice est séparée par un filet, et demande un
@@ -440,7 +485,7 @@ export default function Validation() {
         .from('lessons')
         .select(
           'id, document_id, title, summary, lang, chapter, created_at, subjects(label), ' +
-            'notions(id, kind, statement, sort_order)',
+            'notions(id, kind, statement, sort_order, status, items(count))',
         )
         .eq('status', 'pending')
         .order('created_at', { ascending: false });

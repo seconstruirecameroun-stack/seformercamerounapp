@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useSession } from '../../lib/auth';
+import { toutLire } from '../../lib/toutLire';
 import { recordAttempt } from '../../lib/progress';
 import { rangDeLaClasse } from '../../lib/saisie';
 import { jouerSon } from '../../lib/sons';
@@ -148,16 +149,20 @@ export default function Aventure() {
       if (derniere.error) throw derniere.error;
       const a = derniere.data as { justes: number; fautes: number; created_at: string } | null;
       if (!a || a.fautes === 0) return { pendant: [], apres: [] };
-      const depuis = await supabase
-        .from('attempts')
-        .select('item_id, correct, created_at')
-        .eq('child_id', childId!)
-        .gte('created_at', a.created_at)
-        .order('created_at')
-        .order('id')
-        .limit(2000);
-      if (depuis.error) throw depuis.error;
-      return partagerReponses((depuis.data ?? []) as ReponseDatee[], a);
+      // Toutes, par pages. « .limit(2000) » ne donnait que les mille premières :
+      // Supabase coupe là sans le dire. Au-delà, les réponses les plus récentes,
+      // celles qui montrent qu'il a compris, manquaient, et il restait bloqué.
+      const depuis = await toutLire<ReponseDatee>((de, fin) =>
+        supabase
+          .from('attempts')
+          .select('item_id, correct, created_at')
+          .eq('child_id', childId!)
+          .gte('created_at', a.created_at)
+          .order('created_at')
+          .order('id')
+          .range(de, fin),
+      );
+      return partagerReponses(depuis, a);
     },
   });
 

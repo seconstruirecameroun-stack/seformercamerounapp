@@ -14,6 +14,17 @@ export const TYPES_ACCEPTES = [
 ];
 
 /**
+ * Ce que la lecture des cours sait ouvrir. Le HEIC, format par défaut de bien
+ * des téléphones, n'en fait pas partie : la photo doit être convertie dans le
+ * navigateur avant l'envoi, sinon la lecture échoue, et « Relancer » aussi.
+ */
+const LISIBLES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+function estHeic(f: File): boolean {
+  return /^image\/hei[cf]$/i.test(f.type) || /\.hei[cf]$/i.test(f.name);
+}
+
+/**
  * Le chemin de stockage porte la sécurité : son premier segment est
  * l'identifiant du parent, et les politiques du compartiment le comparent à
  * auth.uid(). Changer cette forme casserait l'isolation entre familles.
@@ -67,7 +78,10 @@ export async function reduire(fichier: File): Promise<File> {
     source.close();
 
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
-    if (!blob || blob.size >= fichier.size) return fichier;
+    if (!blob) return fichier;
+    // Plus lourde que l'original, la copie ne sert à rien… sauf si l'original
+    // est un format que la lecture n'ouvre pas : un HEIC part alors converti.
+    if (blob.size >= fichier.size && LISIBLES.includes(fichier.type)) return fichier;
 
     const nom = fichier.name.replace(/\.[^.]+$/, '') + '.jpg';
     return new File([blob], nom, { type: 'image/jpeg', lastModified: fichier.lastModified });
@@ -84,7 +98,15 @@ export function trierFichiers(fichiers: File[]) {
   const acceptes: File[] = [];
   const refuses: FichierRefuse[] = [];
   for (const f of fichiers) {
-    if (!TYPES_ACCEPTES.includes(f.type)) {
+    if (estHeic(f)) {
+      // Encore en HEIC après la réduction : ce navigateur n'a pas su la
+      // convertir. Envoyée telle quelle, elle faisait échouer tout l'envoi.
+      refuses.push({
+        nom: f.name,
+        raison:
+          'photo HEIC que ce navigateur ne sait pas convertir : réglez l’appareil photo en JPEG, ou envoyez une capture d’écran de la page',
+      });
+    } else if (!TYPES_ACCEPTES.includes(f.type)) {
       refuses.push({ nom: f.name, raison: 'format non pris en charge' });
     } else if (f.size > TAILLE_MAX) {
       refuses.push({ nom: f.name, raison: 'dépasse 20 Mo' });

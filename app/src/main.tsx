@@ -7,6 +7,7 @@ import { sessionGardee } from './lib/auth';
 import { avancerPage, reprendreApresMiseEnLigne } from './lib/pages';
 import { brancherMemoire, oublier } from './lib/memoire';
 import { supabase } from './lib/supabase';
+import { VerrouHorsEspaceParent } from './components/PinGate';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -45,6 +46,7 @@ createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <VerrouHorsEspaceParent />
         <App />
       </BrowserRouter>
     </QueryClientProvider>

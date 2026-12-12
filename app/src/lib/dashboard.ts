@@ -128,6 +128,39 @@ export type TableauDeBord = {
   prochaineLecon: string | null;
 };
 
+/**
+ * La plus longue série de jours jamais tenue, avec la règle de la série en
+ * cours : un seul trou pardonné, et seulement au-delà de trois jours tenus.
+ * Les trophées de série se lisent sur elle. Lus sur la série en cours, ils
+ * disparaissaient le jour où elle se cassait.
+ */
+function meilleureSerieDeJours(jours: string[]): number {
+  const vus = new Set(jours);
+  const avant = (jour: string, n: number) => {
+    const d = new Date(`${jour}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+  };
+  let meilleure = 0;
+  for (const fin of vus) {
+    // On ne compte qu'à partir des fins de série : le lendemain n'a pas été joué.
+    if (vus.has(avant(fin, -1))) continue;
+    let compte = 0;
+    let pardon = false;
+    for (let i = 0; ; ) {
+      if (vus.has(avant(fin, i))) {
+        compte += 1;
+        i += 1;
+      } else if (!pardon && compte >= 3 && vus.has(avant(fin, i + 1))) {
+        pardon = true;
+        i += 1;
+      } else break;
+    }
+    meilleure = Math.max(meilleure, compte);
+  }
+  return meilleure;
+}
+
 export async function chargerTableauDeBord(childId: string): Promise<TableauDeBord> {
   // La classe de l'enfant commande ce qu'il voit. Sans ce filtre, un CM1
   // trouvait les leçons de CE1 de son frère dans sa propre liste — et les
@@ -198,11 +231,18 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
         .order('id')
         .range(de, a),
     ).then((data) => ({ data, error: null })),
-    supabase
-      .from('manches')
-      .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
-      .eq('child_id', childId)
-      .order('created_at', { ascending: false }),
+    // Lues en entier, par pages : au-delà de mille manches, Supabase coupait les
+    // plus anciennes sans le dire, et les premières leçons validées perdaient
+    // leur validation (pouvoirs de l'île, lanternes, niveau du personnage).
+    toutLire<MancheRow>((de, a) =>
+      supabase
+        .from('manches')
+        .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
+        .eq('child_id', childId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(de, a),
+    ).then((data) => ({ data, error: null })),
   ]);
 
   if (lecons.error) throw lecons.error;
@@ -443,12 +483,18 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
     albums.set(a.matiereId, album);
   }
 
-  // La plus longue suite de bonnes réponses au chrono, journal remis à
-  // l'endroit : il arrive du plus récent au plus ancien.
+  // La plus longue suite de bonnes réponses au chrono, sur tout le journal, lu
+  // en entier plus haut. Sur les 400 dernières réponses seulement, « Défi
+  // parfait » disparaissait quatre cents réponses après avoir été gagné.
+  const auChrono = [
+    ...(justes.data ?? []).map((t) => ({ itemId: t.item_id, correct: true, a: String(t.created_at) })),
+    ...(fausses.data ?? []).map((t) => ({ itemId: t.item_id, correct: false, a: String(t.created_at) })),
+  ]
+    .filter((t) => repere.get(t.itemId)?.niveau === 4)
+    .sort((x, y) => (x.a < y.a ? -1 : x.a > y.a ? 1 : 0));
   let meilleureSerieDefi = 0;
   let suite = 0;
-  for (const t of [...journal].reverse()) {
-    if (repere.get(t.itemId)?.niveau !== 4) continue;
+  for (const t of auChrono) {
     suite = t.correct ? suite + 1 : 0;
     if (suite > meilleureSerieDefi) meilleureSerieDefi = suite;
   }
@@ -470,7 +516,8 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
       images: avecImage.filter((a) => a.acquis).length,
       albumsComplets: [...albums.values()].filter((a) => a.total > 0 && a.gagnes === a.total).length,
       leconsTerminees: resumes.filter((l) => l.etapeTerminee).length,
-      serie: serie.jours,
+      // Gagné une fois, gardé : la plus longue série tenue, pas celle en cours.
+      serie: Math.max(serie.jours, meilleureSerieDeJours(jours)),
       meilleureSerieDefi,
     }),
     jours,
