@@ -81,8 +81,8 @@ export default function Confidentialite() {
 
         <Partie titre="Qui est responsable">
           <p>
-            KlassAmy est édité à Yaoundé, au Cameroun. Pour toute question sur vos données,
-            écrivez-nous à {courriel}.
+            KlassAmy est édité par <strong>Se Construire</strong>, à Yaoundé, au Cameroun. Pour toute
+            question sur vos données, écrivez-nous à {courriel}.
           </p>
         </Partie>
 
