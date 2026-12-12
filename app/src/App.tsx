@@ -15,6 +15,7 @@ const {
   login: LoginPage,
   confidentialite: Confidentialite,
   parent: ParentSpace,
+  bienvenue: Bienvenue,
   fiche: FicheEnfant,
   lecon: ChildSpace,
   ecole: ChildHome,
@@ -113,6 +114,17 @@ export default function App() {
             <RequireParent>
               <PinGate>
                 <ParentSpace />
+              </PinGate>
+            </RequireParent>
+          }
+        />
+        {/* Les premiers pas. Sous /parent : le verrou reste ouvert pendant le parcours. */}
+        <Route
+          path="/parent/bienvenue"
+          element={
+            <RequireParent>
+              <PinGate>
+                <Bienvenue />
               </PinGate>
             </RequireParent>
           }

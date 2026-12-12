@@ -1,8 +1,10 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { setCurrentChildId } from '../lib/childSession';
+import { useSession } from '../lib/auth';
+import { etatAccueil } from '../lib/accueil';
 import Chargement from '../components/Chargement';
 import { avancerEnfant } from '../lib/avance';
 import { ErrorNote } from '../components/ui';
@@ -27,6 +29,7 @@ type ChildCard = {
 
 export default function ProfilePicker() {
   const navigate = useNavigate();
+  const { session } = useSession();
 
   const children = useQuery({
     queryKey: ['children'],
@@ -49,6 +52,14 @@ export default function ProfilePicker() {
     if (ids) for (const id of ids.split(',').slice(0, 4)) avancerEnfant(client, id);
   }, [client, ids]);
 
+  // Un parent sans enfant, ou arrêté au milieu de ses premiers pas, n'a rien à
+  // choisir ici : on l'emmène là où il en était, sauf s'il a dit « plus tard ».
+  const accueil = etatAccueil(session?.user.id);
+  // Une liste vide peut venir de la mémoire de l'appareil : on attend la base.
+  if (children.isLoading || (list.length === 0 && children.isFetching)) return <Chargement label="Je cherche les profils…" />;
+  if (children.data && (accueil === 'encours' || (accueil === null && list.length === 0)))
+    return <Navigate to="/parent/bienvenue" replace />;
+
   return (
     <main className="enfant ciel flex min-h-screen flex-col">
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-4 py-8 sm:px-6">
@@ -57,7 +68,6 @@ export default function ProfilePicker() {
           <h1 className="mt-2 text-kid-xl font-black text-balance">Qui révise aujourd’hui ?</h1>
         </header>
 
-        {children.isLoading ? <Chargement dansLaPage label="Je cherche les profils…" /> : null}
         {children.error ? <ErrorNote error={children.error} /> : null}
 
         {list.length > 0 ? (
@@ -95,17 +105,17 @@ export default function ProfilePicker() {
           </ul>
         ) : null}
 
-        {!children.isLoading && list.length === 0 ? (
+        {children.data && list.length === 0 ? (
           <div className="rounded-[var(--radius-card)] border border-line bg-white-warm/85 px-6 py-8 text-center">
             <h2 className="text-kid-lg font-extrabold">Aucun enfant pour l’instant</h2>
             <p className="mx-auto mt-1 max-w-sm text-kid-sm text-muted">
-              Ouvrez l’espace parent pour créer un premier profil, puis importez un cours.
+              Créez son profil et ajoutez son premier cours. Cela prend cinq minutes.
             </p>
             <Link
-              to="/parent"
+              to="/parent/bienvenue"
               className="tuile mt-5 inline-block rounded-full bg-clay px-6 py-3.5 text-kid font-black text-white-warm shadow-[0_3px_0_var(--color-clay-dark)]"
             >
-              Ouvrir l’espace parent
+              Commencer
             </Link>
           </div>
         ) : null}

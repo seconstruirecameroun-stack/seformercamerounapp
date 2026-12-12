@@ -215,7 +215,7 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
-      seed_demo_prehistoire: { Args: Record<string, never>; Returns: string };
+      seed_demo_prehistoire: { Args: { pour_classe?: string | null }; Returns: string };
       set_parent_pin: { Args: { new_pin: string }; Returns: undefined };
       verify_parent_pin: { Args: { candidate: string }; Returns: boolean };
       parent_pin_is_set: { Args: Record<string, never>; Returns: boolean };

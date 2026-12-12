@@ -573,7 +573,8 @@ function LessonCard({ lecon }: { lecon: LessonPending }) {
   );
 }
 
-export default function Validation() {
+/** `seule` : l'écran qui l'accueille dit déjà ce qu'il faut faire. */
+export default function Validation({ seule = false }: { seule?: boolean }) {
   const attente = useQuery({
     queryKey: ['validation'],
     queryFn: async () => {
@@ -632,15 +633,17 @@ export default function Validation() {
 
   return (
     <section className="grid gap-4">
-      <div className="rounded-[var(--radius-card)] border-2 border-gold bg-white-warm/85 px-5 py-4 sm:px-6">
-        <h2 className="text-lg font-extrabold">
-          À valider · {liste.length} leçon{liste.length > 1 ? 's' : ''}
-        </h2>
-        <p className="mt-0.5 text-sm text-muted">
-          Comparez avec la page du cahier, corrigez ce qui a été mal lu, retirez ce qui n’a rien à
-          y faire. L’enfant ne verra que ce que vous aurez validé.
-        </p>
-      </div>
+      {seule ? null : (
+        <div className="rounded-[var(--radius-card)] border-2 border-gold bg-white-warm/85 px-5 py-4 sm:px-6">
+          <h2 className="text-lg font-extrabold">
+            À valider · {liste.length} leçon{liste.length > 1 ? 's' : ''}
+          </h2>
+          <p className="mt-0.5 text-sm text-muted">
+            Comparez avec la page du cahier, corrigez ce qui a été mal lu, retirez ce qui n’a rien à
+            y faire. L’enfant ne verra que ce que vous aurez validé.
+          </p>
+        </div>
+      )}
       {liste.map((l) => (
         <LessonCard key={l.id} lecon={l} />
       ))}

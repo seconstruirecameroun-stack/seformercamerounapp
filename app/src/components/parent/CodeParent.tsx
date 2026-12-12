@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { deverrouiller } from '../PinGate';
 import { Button, Card, ErrorNote, Field } from '../ui';
 
 /** Le code à quatre chiffres qui ferme l'espace parent (voir PinGate). */
@@ -24,6 +25,7 @@ export default function CodeParent() {
       if (error) throw error;
     },
     onSuccess: () => {
+      deverrouiller();
       setPin('');
       setDone(true);
       isSet.refetch();

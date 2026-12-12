@@ -13,6 +13,7 @@ const CHARGEURS = {
   login: () => import('../pages/Login'),
   confidentialite: () => import('../pages/Confidentialite'),
   parent: () => import('../pages/parent/ParentSpace'),
+  bienvenue: () => import('../pages/parent/Bienvenue'),
   fiche: () => import('../pages/parent/FicheEnfant'),
   nouvelleCompo: () => import('../pages/parent/NouvelleComposition'),
   ecole: () => import('../pages/child/ChildHome'),
@@ -40,6 +41,7 @@ export function pageDe(chemin: string): Page | null {
   if (chemin.startsWith('/confidentialite')) return 'confidentialite';
   if (/^\/parent\/enfant\/[^/]+\/composition/.test(chemin)) return 'nouvelleCompo';
   if (/^\/parent\/enfant\//.test(chemin)) return 'fiche';
+  if (chemin.startsWith('/parent/bienvenue')) return 'bienvenue';
   if (chemin.startsWith('/parent')) return 'parent';
   const m = /^\/enfant\/[^/]+(?:\/([^/]+))?/.exec(chemin);
   if (!m) return null;

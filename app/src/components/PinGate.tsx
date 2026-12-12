@@ -97,7 +97,9 @@ export default function PinGate({ children }: { children: ReactNode }) {
 
   // Aucun code défini : l'espace reste ouvert, et les réglages invitent à en
   // créer un. Refuser l'accès ici enfermerait le parent dehors.
-  if (codeDefini.data !== true || ouvert) return <>{children}</>;
+  // `estDeverrouille` se relit ici : le parent qui vient de choisir son code ne
+  // doit pas se retrouver enfermé dehors, au milieu de ce qu'il faisait.
+  if (codeDefini.data !== true || ouvert || estDeverrouille()) return <>{children}</>;
 
   async function soumettre(event: FormEvent) {
     event.preventDefault();

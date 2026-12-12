@@ -7,6 +7,7 @@ import { chargerTableauDeBord } from '../../lib/dashboard';
 import type { ClassRow } from '../../types/db';
 import { ErrorNote, Vide } from '../../components/ui';
 import NouvelEnfant from '../../components/parent/NouvelEnfant';
+import ModifierProfil from '../../components/parent/ModifierProfil';
 import { LIEN_PRINCIPAL, LIEN_SECOND, SousTitre, Titre } from '../../components/parent/Cadre';
 import type { EnfantDuParent } from './ParentSpace';
 
@@ -19,6 +20,8 @@ import type { EnfantDuParent } from './ParentSpace';
  * Les mêmes règles que le rapport s'appliquent : on décrit le travail, jamais
  * l'enfant, et rien n'est affiché qui ne vienne du journal des réponses.
  */
+
+const LIEN_TEXTE = 'min-h-12 text-base font-semibold text-clay-dark underline underline-offset-4';
 
 const FONDS = ['bg-gold', 'bg-sky', 'bg-mint', 'bg-lilac', 'bg-sand'];
 
@@ -174,6 +177,7 @@ export default function Suivi({
 }) {
   const [choisi, setChoisi] = useState<string | null>(null);
   const [assistant, setAssistant] = useState(ajouter);
+  const [profil, setProfil] = useState(false);
   const enfant = enfants.find((e) => e.id === choisi) ?? enfants[0];
   // Presque toujours la même école d'un enfant à l'autre : on la propose.
   const ecole = enfants.map((e) => e.school).find((x) => x?.trim()) ?? null;
@@ -202,7 +206,10 @@ export default function Suivi({
                 key={e.id}
                 type="button"
                 aria-pressed={e.id === enfant.id}
-                onClick={() => setChoisi(e.id)}
+                onClick={() => {
+                  setChoisi(e.id);
+                  setProfil(false);
+                }}
                 className={
                   'tuile flex min-w-36 flex-1 items-center gap-2.5 rounded-full border-2 bg-white-warm py-1.5 pr-5 pl-2 text-left sm:flex-none ' +
                   (e.id === enfant.id ? 'border-ink' : 'border-line')
@@ -224,14 +231,21 @@ export default function Suivi({
               </button>
             ))}
           </div>
-          <Suite key={enfant.id} enfant={enfant} />
-          <button
-            type="button"
-            onClick={() => setAssistant(true)}
-            className="min-h-12 justify-self-start text-base font-semibold text-clay-dark underline underline-offset-4"
-          >
-            Ajouter un enfant
-          </button>
+          {profil ? (
+            <ModifierProfil key={enfant.id} enfantId={enfant.id} classes={classes} onFini={() => setProfil(false)} />
+          ) : (
+            <Suite key={enfant.id} enfant={enfant} />
+          )}
+          <div className="flex flex-wrap gap-x-6">
+            {profil ? null : (
+              <button type="button" onClick={() => setProfil(true)} className={LIEN_TEXTE}>
+                Modifier son profil
+              </button>
+            )}
+            <button type="button" onClick={() => setAssistant(true)} className={LIEN_TEXTE}>
+              Ajouter un enfant
+            </button>
+          </div>
         </>
       )}
     </div>
