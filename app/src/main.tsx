@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { VerrouHorsEspaceParent } from './components/PinGate';
+import Rattrapage, { PageDeSecours } from './components/Rattrapage';
+import { rechargerApresMiseEnLigne } from './lib/version';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -22,12 +24,16 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+rechargerApresMiseEnLigne();
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <VerrouHorsEspaceParent />
-        <App />
+        <Rattrapage secours={<PageDeSecours />}>
+          <App />
+        </Rattrapage>
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,
