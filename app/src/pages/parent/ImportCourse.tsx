@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { direLaLimite } from '../../lib/compte';
 import { importerCours, TAILLE_MAX, TYPES_ACCEPTES } from '../../lib/import';
 import type { FichierRefuse } from '../../lib/import';
 import { Button, Card, ErrorNote, Pill } from '../../components/ui';
@@ -85,7 +86,7 @@ export default function ImportCourse({ enfants }: { enfants: ChildOption[] }) {
       const lu = await etape('Lecture du cahier', () =>
         supabase.functions.invoke('analyze-document', { body: { batch_id: depot.batchId } }),
       );
-      if (lu.error) throw lu.error;
+      if (lu.error) throw direLaLimite(lu.error);
       const lecture = lu.data as {
         lecons: Array<{ id: string; titre: string; notions: number }>;
         avertissements?: string[];
@@ -124,8 +125,15 @@ export default function ImportCourse({ enfants }: { enfants: ChildOption[] }) {
       qc.invalidateQueries({ queryKey: ['documents'] });
       qc.invalidateQueries({ queryKey: ['validation'] });
       qc.invalidateQueries({ queryKey: ['subjects'] });
+      qc.invalidateQueries({ queryKey: ['compte'] });
+      qc.invalidateQueries({ queryKey: ['guide'] });
     },
-    onError: () => setAvancement(null),
+    onError: () => {
+      setAvancement(null);
+      // Les pages déposées restent : elles se relancent depuis les documents.
+      qc.invalidateQueries({ queryKey: ['documents'] });
+      qc.invalidateQueries({ queryKey: ['compte'] });
+    },
   });
 
   function submit(event: FormEvent) {

@@ -9,7 +9,7 @@
  *   node ../work/rapport.verif.mjs
  */
 
-import { construireRapport } from './rapport';
+import { construireRapport, minutesParJour } from './rapport';
 
 let echecs = 0;
 function verifie(nom: string, condition: boolean) {
@@ -71,5 +71,21 @@ verifie('l’ordre d’arrivée ne change rien', !r2.aTravailler.some((p) => p.n
 
 const vide = construireRapport('BRAYNE', 'semaine', [], reperes, [], new Map(), 0);
 verifie('une semaine sans réponse : un rapport vide, sans priorité', vide.vide && vide.aTravailler.length === 0);
+
+// Les minutes par jour, comptées sur le calendrier du Cameroun : 23 h 30 en
+// temps universel, c'est déjà le lendemain à Douala.
+const a = (iso: string) => ({ item_id: 'q-a', correct: true, duration_ms: 4000, created_at: iso, answer: null });
+const semaine = minutesParJour(
+  [
+    a('2026-12-08T17:00:00.000Z'), a('2026-12-08T17:12:00.000Z'),
+    a('2026-12-10T23:30:00.000Z'),
+    a('2026-12-01T10:00:00.000Z'),
+  ],
+  new Date('2026-12-12T18:00:00.000Z'),
+);
+verifie('sept jours, jusqu’à aujourd’hui', semaine.length === 7 && semaine[0].jour === '2026-12-06' && semaine[6].jour === '2026-12-12');
+verifie('douze minutes le 8', semaine[2].minutes === 12);
+verifie('une seule réponse compte une minute, au bon jour', semaine[5].minutes === 1 && semaine[4].minutes === 0);
+verifie('un jour plus ancien n’entre pas', semaine.reduce((t, j) => t + j.minutes, 0) === 13);
 
 console.log(echecs === 0 ? '\nTout passe.' : '\n' + echecs + ' échec(s).');
