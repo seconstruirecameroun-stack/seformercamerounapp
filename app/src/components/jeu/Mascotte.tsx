@@ -60,17 +60,18 @@ export default function Mascotte({
       role="img"
       aria-label="Niba, le lionceau"
     >
-      {/* La crinière : neuf pétales arrondis, décalés pour ne pas faire roue. */}
+      {/* La crinière : dix pétales, un nombre pair pour que l'or et
+          l'orange alternent sans que deux orange se touchent. */}
       <g>
-        {Array.from({ length: 9 }, (_, i) => {
-          const angle = (i / 9) * Math.PI * 2 - Math.PI / 2;
+        {Array.from({ length: 10 }, (_, i) => {
+          const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
           const r = 36;
           return (
             <circle
               key={i}
               cx={60 + Math.cos(angle) * r}
               cy={62 + Math.sin(angle) * r}
-              r={16}
+              r={15}
               fill={i % 2 === 0 ? 'var(--color-clay)' : 'var(--color-gold)'}
             />
           );

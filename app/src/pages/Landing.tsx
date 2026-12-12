@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import Mascotte from '../components/jeu/Mascotte';
+import Logo from '../components/Logo';
 import Illustration from '../components/Illustration';
 import { PALIERS } from '../lib/paliers';
 
@@ -138,12 +139,7 @@ export default function Landing() {
       <header className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
         {/* Le nom se raccourcit avant le bouton : sur un écran de 360 px,
             c'est l'action qu'il faut garder entière, pas l'enseigne. */}
-        <span className="flex min-w-0 items-center gap-2">
-          <Mascotte taille={40} className="shrink-0" />
-          <strong className="truncate text-kid-sm font-black sm:text-kid">
-            KlassAmy
-          </strong>
-        </span>
+        <Logo taille={40} />
         <Link
           to="/connexion"
           className="tuile shrink-0 rounded-full border-2 border-line bg-white-warm px-4 py-2 text-kid-sm font-bold whitespace-nowrap shadow-[var(--shadow-tile)]"

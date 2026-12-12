@@ -11,10 +11,10 @@
  * Usage :  node scripts/preparer-partage.mjs
  */
 
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { nibaDetoure, NOM } from './logo.mjs';
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const pub = join(ici, '..', 'public');
@@ -45,9 +45,7 @@ const fond = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${L}" h
 const POLICE = 'Segoe UI, Noto Sans, DejaVu Sans, sans-serif';
 
 const texte = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${L}" height="${H}">
-  <text x="80" y="214" font-family="${POLICE}" font-size="40" font-weight="800" fill="${C.clay}">
-    KlassAmy
-  </text>
+  <g transform="translate(190 162) scale(0.72)">${NOM}</g>
   <text x="80" y="300" font-family="${POLICE}" font-size="62" font-weight="800" fill="${C.ink}">
     Les leçons du cahier,
   </text>
@@ -61,8 +59,6 @@ const texte = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${L}" 
     Votre enfant y revient de lui-même.
   </text>
 </svg>`);
-
-const niba = readFileSync(join(pub, 'niba.svg'));
 
 // La capture, dans son cadre, posée à droite et débordant légèrement du bas :
 // on reconnaît un téléphone sans avoir à en dessiner un entier.
@@ -88,7 +84,7 @@ const cadreArrondi = await sharp(cadre)
 const info = await sharp(fond)
   .composite([
     { input: texte, left: 0, top: 0 },
-    { input: await sharp(niba, { density: 400 }).resize(96, 96).png().toBuffer(), left: 80, top: 86 },
+    { input: await sharp(Buffer.from(nibaDetoure), { density: 400 }).resize(96, 96).png().toBuffer(), left: 80, top: 86 },
     { input: cadreArrondi, left: 790, top: 120 },
   ])
   .png()

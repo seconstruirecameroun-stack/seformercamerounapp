@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 10 104 104" width="512" height="512">
+<g>
+  <circle cx="60.0" cy="26.0" r="15" fill="#e2813f"/>
+  <circle cx="81.2" cy="32.9" r="15" fill="#f2c14e"/>
+  <circle cx="94.2" cy="50.9" r="15" fill="#e2813f"/>
+  <circle cx="94.2" cy="73.1" r="15" fill="#f2c14e"/>
+  <circle cx="81.2" cy="91.1" r="15" fill="#e2813f"/>
+  <circle cx="60.0" cy="98.0" r="15" fill="#f2c14e"/>
+  <circle cx="38.8" cy="91.1" r="15" fill="#e2813f"/>
+  <circle cx="25.8" cy="73.1" r="15" fill="#f2c14e"/>
+  <circle cx="25.8" cy="50.9" r="15" fill="#e2813f"/>
+  <circle cx="38.8" cy="32.9" r="15" fill="#f2c14e"/>
+  <circle cx="31" cy="33" r="12" fill="#c2652f"/><circle cx="89" cy="33" r="12" fill="#c2652f"/>
+  <circle cx="60" cy="62" r="34" fill="#fae5c8"/>
+  <g fill="none" stroke="#1d3c42" stroke-width="5.5" stroke-linecap="round">
+    <path d="M37 60q8-10 16 0"/><path d="M67 60q8-10 16 0"/><path d="M49 78q11 11 22 0"/>
+  </g>
+  <path d="M54 68h12q0 7-6 7t-6-7z" fill="#c2652f"/>
+</g>
+</svg>

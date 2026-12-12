@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { ErrorNote } from '../components/ui';
 import Mascotte from '../components/jeu/Mascotte';
+import Logo from '../components/Logo';
 
 /**
  * L'entrée de l'espace parent.
@@ -67,9 +68,8 @@ export default function LoginPage() {
   return (
     <main className="enfant ciel flex min-h-screen flex-col">
       <header className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-6">
-        <Link to="/" className="inline-flex items-center gap-2">
-          <Mascotte taille={36} />
-          <strong className="text-kid-sm font-black">KlassAmy</strong>
+        <Link to="/" className="inline-flex">
+          <Logo taille={36} />
         </Link>
       </header>
 
