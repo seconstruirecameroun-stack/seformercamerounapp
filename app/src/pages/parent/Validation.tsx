@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Chargement from '../../components/Chargement';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { BUCKET } from '../../lib/import';
@@ -117,7 +118,7 @@ function PagesSource({ documentId }: { documentId: string | null }) {
       </p>
     );
   }
-  if (pages.isLoading) return <Loading label="J’ouvre les pages…" />;
+  if (pages.isLoading) return <Chargement label="J’ouvre les pages…" />;
   if (pages.error) return <ErrorNote error={pages.error} />;
 
   const liste = pages.data ?? [];

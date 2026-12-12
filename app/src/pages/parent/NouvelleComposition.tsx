@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import Chargement from '../../components/Chargement';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useSession } from '../../lib/auth';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 import {
   TAILLES,
   bulletinDuMois,
@@ -253,7 +254,7 @@ export default function NouvelleComposition() {
   }
 
   if (enfant.isLoading || lecons.isLoading || faites.isLoading) {
-    return <Loading label="Les compositions arrivent…" />;
+    return <Chargement label="Les compositions arrivent…" />;
   }
   if (lecons.error) return <ErrorNote error={lecons.error} />;
   if (faites.error) return <ErrorNote error={faites.error} />;

@@ -132,19 +132,19 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
   // La classe de l'enfant commande ce qu'il voit. Sans ce filtre, un CM1
   // trouvait les leçons de CE1 de son frère dans sa propre liste — et les
   // comptait dans sa progression.
-  const { data: enfant, error: erreurEnfant } = await supabase
-    .from('children')
-    .select('class_id')
-    .eq('id', childId)
-    .single();
-  if (erreurEnfant) throw erreurEnfant;
+  // Seules les leçons attendent la classe : le reste part en même temps.
+  const lireLecons = async () => {
+    const { data: enfant, error: erreurEnfant } = await supabase
+      .from('children')
+      .select('class_id')
+      .eq('id', childId)
+      .single();
+    if (erreurEnfant) throw erreurEnfant;
 
-  // Une leçon sans classe reste visible par tous : c'est le cas d'un document
-  // importé avant que le parent ait choisi la classe.
-  const classe = (enfant as { class_id: string | null }).class_id;
-
-  const [lecons, maitrise, recompenses, tentatives, justes, fausses, manches] = await Promise.all([
-    supabase
+    // Une leçon sans classe reste visible par tous : c'est le cas d'un document
+    // importé avant que le parent ait choisi la classe.
+    const classe = (enfant as { class_id: string | null }).class_id;
+    return supabase
       .from('lessons')
       .select(
         'id, title, illustration, subject_id, chapter, taught_on, subjects(label, color), ' +
@@ -153,7 +153,11 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
       )
       .eq('status', 'approved')
       .or(classe ? `class_id.eq.${classe},class_id.is.null` : 'class_id.is.null')
-      .order('sort_order'),
+      .order('sort_order');
+  };
+
+  const [lecons, maitrise, recompenses, tentatives, justes, fausses, manches] = await Promise.all([
+    lireLecons(),
     // Ces trois lectures-là grandissent avec chaque réponse : elles se lisent
     // en entier, page après page (voir toutLire).
     toutLire<{ notion_id: string; level: number; next_review: string | null }>((de, a) =>

@@ -1,8 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { setCurrentChildId } from '../lib/childSession';
-import { ErrorNote, Loading } from '../components/ui';
+import Chargement from '../components/Chargement';
+import { avancerEnfant } from '../lib/avance';
+import { ErrorNote } from '../components/ui';
 import Mascotte from '../components/jeu/Mascotte';
 
 /**
@@ -39,6 +42,13 @@ export default function ProfilePicker() {
 
   const list = children.data ?? [];
 
+  // Pendant qu'il cherche son prénom, son accueil se prépare.
+  const client = useQueryClient();
+  const ids = list.map((c) => c.id).join();
+  useEffect(() => {
+    if (ids) for (const id of ids.split(',').slice(0, 4)) avancerEnfant(client, id);
+  }, [client, ids]);
+
   return (
     <main className="enfant ciel flex min-h-screen flex-col">
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-4 py-8 sm:px-6">
@@ -47,7 +57,7 @@ export default function ProfilePicker() {
           <h1 className="mt-2 text-kid-xl font-black text-balance">Qui révise aujourd’hui ?</h1>
         </header>
 
-        {children.isLoading ? <Loading label="Je cherche les profils…" /> : null}
+        {children.isLoading ? <Chargement dansLaPage label="Je cherche les profils…" /> : null}
         {children.error ? <ErrorNote error={children.error} /> : null}
 
         {list.length > 0 ? (

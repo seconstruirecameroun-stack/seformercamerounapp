@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import Chargement from '../../components/Chargement';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { toutLire } from '../../lib/toutLire';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import { jourUTC, usePersonnage } from '../../components/avatar/personnage';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 import Ile from '../../components/ile/Ile';
 import { useIleEnDirect } from '../../lib/ileEnDirect';
 import { useSession } from '../../lib/auth';
@@ -276,7 +277,7 @@ export default function MonIle() {
   }, [videoJoue]);
 
   if (erreur || bord.error || travail.error) return <main className="mx-auto max-w-md p-4"><ErrorNote error={erreur ?? bord.error ?? travail.error} /></main>;
-  if (!calcul || !bord.data || travail.isLoading) return <Loading label="On prépare ton île…" />;
+  if (!calcul || !bord.data || travail.isLoading) return <Chargement label="On prépare ton île…" />;
 
   // Une leçon à valider qui donne ce pouvoir, et sa matière.
   const matiereDu = (p: Pouvoir) => {

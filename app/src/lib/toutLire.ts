@@ -20,21 +20,45 @@
  * clé stable : sans ordre, deux pages peuvent se recouvrir ou laisser un
  * trou.
  *
- * On avance du nombre de lignes réellement reçues, et non de la taille
- * demandée : si le serveur plafonne plus bas, aucune ligne n'est sautée. On
- * s'arrête sur une page vide.
+ * Les pages partent par vagues, en même temps : deux, puis quatre. Une par
+ * une, un journal de trois mille réponses coûtait quatre allers-retours
+ * d'une demi-seconde, et l'accueil de l'enfant attendait.
+ *
+ * Aucune ligne n'est sautée pour autant. Si une page arrive incomplète alors
+ * que la suivante ne l'est pas, ou si elle s'arrête sur un compte rond (la
+ * marque d'un serveur qui plafonne plus bas), on reprend une par une, du
+ * nombre de lignes réellement reçues, jusqu'à une page vide.
  */
 export async function toutLire<T>(
   page: (de: number, a: number) => PromiseLike<{ data: unknown; error: unknown }>,
   taille = 1000,
 ): Promise<T[]> {
   const sortie: T[] = [];
-  let de = 0;
-  // Une borne de sécurité : jamais plus de cent pages, quoi qu'il arrive.
-  for (let tour = 0; tour < 100; tour++) {
+  const lire = async (de: number) => {
     const { data, error } = await page(de, de + taille - 1);
     if (error) throw error;
-    const lot = (data ?? []) as T[];
+    return (data ?? []) as T[];
+  };
+
+  let de = 0;
+  // Une borne de sécurité : jamais plus de cent pages, quoi qu'il arrive.
+  for (let pages = 2; de < taille * 100; pages = 4) {
+    const lots = await Promise.all(Array.from({ length: pages }, (_, i) => lire(de + i * taille)));
+    for (let i = 0; i < lots.length; i++) {
+      sortie.push(...lots[i]);
+      de += lots[i].length;
+      if (lots[i].length === taille) continue;
+      const suite = lots[i + 1];
+      const plafonne = (suite?.length ?? 0) > 0 || (lots[i].length > 0 && lots[i].length % 10 === 0);
+      return plafonne ? uneParUne(lire, de, sortie) : sortie;
+    }
+  }
+  return sortie;
+}
+
+async function uneParUne<T>(lire: (de: number) => Promise<T[]>, de: number, sortie: T[]): Promise<T[]> {
+  for (let tour = 0; tour < 1000; tour++) {
+    const lot = await lire(de);
     if (lot.length === 0) return sortie;
     sortie.push(...lot);
     de += lot.length;

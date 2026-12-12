@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import Chargement from '../Chargement';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { recordAttempt } from '../../lib/progress';
 import { jouerSon } from '../../lib/sons';
 import { questionDeLaMarche, type NotionARefaire } from '../../lib/aventure';
 import ItemPlayer, { type Reponse } from '../items/ItemPlayer';
-import { ErrorNote, Loading } from '../ui';
+import { ErrorNote } from '../ui';
 import type { ItemRow } from '../../types/db';
 
 /**
@@ -84,7 +85,7 @@ export default function Comprendre({ childId, parentId, rang, notions, lecons, r
   }, [ouverte]);
 
   if (details.error) return <ErrorNote error={details.error} />;
-  if (!details.data) return <Loading label="On prépare tes notions…" />;
+  if (!details.data) return <Chargement dansLaPage label="On prépare tes notions…" />;
 
   const n = notions.find((x) => x.notion === ouverte) ?? null;
   const d = n ? details.data.get(n.notion) : undefined;

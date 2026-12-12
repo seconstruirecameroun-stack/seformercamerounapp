@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import Chargement from '../components/Chargement';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/auth';
 import { entrerAvecGoogle, erreurDeRetour, finirAvecGoogle, retourDeGoogle } from '../lib/google';
-import { ErrorNote, Loading } from '../components/ui';
+import { ErrorNote } from '../components/ui';
 import Mascotte from '../components/jeu/Mascotte';
 import Logo from '../components/Logo';
 
@@ -79,7 +80,7 @@ export default function LoginPage() {
 
   // Le retour de Google se fait ici, session déjà ouverte.
   if (session) return <Navigate to="/" replace />;
-  if (retour) return <Loading label="Ouverture de votre espace…" />;
+  if (retour) return <Chargement label="Ouverture de votre espace…" />;
 
   return (
     <main className="enfant ciel flex min-h-screen flex-col">

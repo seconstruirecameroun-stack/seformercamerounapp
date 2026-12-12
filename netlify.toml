@@ -17,6 +17,29 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Les paquets portent leur empreinte dans leur nom : le téléphone les garde un
+# an sans redemander. Images et polices changent rarement, mais sous le même
+# nom : gardées, puis revérifiées en silence.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=2592000, stale-while-revalidate=31536000"
+[[headers]]
+  for = "/illustrations/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=2592000"
+
+# Un paquet retiré par une mise en ligne doit manquer pour de bon : servir la
+# page d'accueil à sa place laissait l'app en panne sans le dire.
+[[redirects]]
+  from = "/assets/*"
+  to = "/index.html"
+  status = 404
+
 # Application monopage : toute URL inconnue doit rendre index.html, sinon un
 # rafraichissement sur /parent renvoie une 404.
 [[redirects]]

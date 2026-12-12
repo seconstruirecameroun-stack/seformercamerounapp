@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
+import Chargement from '../../components/Chargement';
 import { Link, useParams } from 'react-router-dom';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 import { usePersonnage, jourUTC } from '../../components/avatar/personnage';
 import { JaugeEnergie, JaugeNiveau } from '../../components/avatar/Jauges';
 import {
@@ -100,7 +101,7 @@ export default function Personnage() {
   const { childId } = useParams();
   const { chargement, erreur, calcul, reglages, setReglages } = usePersonnage(childId);
 
-  if (chargement) return <Loading label="Ton personnage arrive…" />;
+  if (chargement) return <Chargement label="Ton personnage arrive…" />;
   if (erreur) return <ErrorNote error={erreur} />;
   if (!calcul || !childId) return null;
 

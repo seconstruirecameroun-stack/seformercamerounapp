@@ -1,11 +1,12 @@
 import { Link, useParams } from 'react-router-dom';
+import Chargement from '../../components/Chargement';
 import { useQuery } from '@tanstack/react-query';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import { ilotsDeLArchipel } from '../../lib/archipel';
 import { Bateau } from '../../components/ile/Dessins';
 import EnTeteEnfant from '../../components/EnTeteEnfant';
 import Onglets from '../../components/Onglets';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 
 /**
  * L'espace Île : d'ici on entre dans son île ou on part pour l'archipel.
@@ -17,7 +18,7 @@ export default function EspaceIle() {
   const { childId } = useParams<{ childId: string }>();
   const bord = useQuery({ queryKey: ['tableau', childId], enabled: Boolean(childId), queryFn: () => chargerTableauDeBord(childId!) });
 
-  if (bord.isLoading) return <Loading />;
+  if (bord.isLoading) return <Chargement />;
 
   const ilots = ilotsDeLArchipel(bord.data?.lecons ?? [], new Date().toISOString());
   const total = ilots.reduce((t, i) => t + i.lecons.length, 0);

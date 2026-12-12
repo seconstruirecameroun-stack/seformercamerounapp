@@ -220,8 +220,10 @@ export default function Ile(props: Props) {
   const avant = useRef(props.rangsVus ?? rangs);
   useEffect(() => {
     const ouverte = ORDRE_DES_ZONES.find((z) => zoneOuverte(z, rangs) && !zoneOuverte(z, avant.current));
-    avant.current = rangs;
-    props.onRangsVus?.(rangs);
+    // Le plus haut déjà fêté : une page ouverte sur la mémoire d'hier ne rejoue pas la fête d'aujourd'hui.
+    const vu = avant.current;
+    avant.current = Object.fromEntries(Object.entries({ ...vu, ...rangs }).map(([c, n]) => [c, Math.max(n ?? 0, vu[c as keyof Rangs] ?? 0)])) as Rangs;
+    props.onRangsVus?.(avant.current);
     if (ouverte) {
       const f = ZONES[ouverte];
       setDialogue({ type: 'fete', pouvoir: f.pouvoir!, rang: f.rang, zone: ouverte });
@@ -238,8 +240,8 @@ export default function Ile(props: Props) {
   useEffect(() => {
     const n = props.lanternes ?? 0;
     const avantN = lanternesAvant.current;
-    lanternesAvant.current = n;
-    props.onLanternesVues?.(n);
+    lanternesAvant.current = Math.max(n, avantN);
+    props.onLanternesVues?.(lanternesAvant.current);
     const neuve = TERRES_DE_NOVEMBRE.find((z) => (ZONES[z].lanternes ?? 0) <= n && (ZONES[z].lanternes ?? 0) > avantN);
     if (neuve) {
       setEffet({ p: ENTREES[neuve], n: Date.now() });

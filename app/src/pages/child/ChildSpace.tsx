@@ -1,9 +1,11 @@
 import KPoints from '../../components/jeu/KPoints';
+import Chargement from '../../components/Chargement';
 import { toutLire } from '../../lib/toutLire';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { requeteLecon, requeteRang } from '../../lib/avance';
 import { useSession } from '../../lib/auth';
 import {
   POINTS_ETAPE,
@@ -481,7 +483,7 @@ function Etape({
     seance.refetch();
   }
 
-  if (seance.isLoading) return <Loading label="Je prépare ton étape…" />;
+  if (seance.isLoading) return <Chargement dansLaPage label="Je prépare ton étape…" />;
   if (seance.error) return <ErrorNote error={seance.error} />;
 
   const s = seance.data;
@@ -1280,45 +1282,8 @@ export default function ChildSpace() {
   const { session } = useSession();
   const parentId = session?.user.id ?? null;
 
-  const child = useQuery({
-    // Une clé à elle : la page d'accueil charge l'enfant SANS sa classe sous
-    // ['child', id], et la leçon reprenait cette version en cache — sans
-    // rang. KLEIN avait alors le clavier au lieu des lettres mobiles, et pas
-    // sa course. Deux requêtes aux champs différents ne partagent pas une clé.
-    queryKey: ['child-rang', childId],
-    enabled: Boolean(childId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('children')
-        // Le rang de la classe décide de la façon d’écrire une réponse —
-        // étiquettes aux petites classes, clavier ensuite. Le charger ici
-        // évite une requête de plus au moment de poser la question.
-        .select('id, first_name, avatar, classes(rank)')
-        .eq('id', childId!)
-        .single();
-      if (error) throw error;
-      return data;
-    },
-  });
-
-  const lesson = useQuery({
-    queryKey: ['lesson-bundle', lessonId],
-    enabled: Boolean(lessonId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('lessons')
-        .select(
-          'id, title, summary, lang, illustration, subject_id, subjects(label), ' +
-            'notions(id, kind, statement, sort_order, illustration, parent_id, lesson_id, status, created_at, ' +
-            'explanations(id, register, body, notion_id, parent_id, status, created_at)), ' +
-            'videos(id, external_url, poster_url, duration_s, status, lesson_id, parent_id, manifest, voice_preset, storage_path, created_at)',
-        )
-        .eq('id', lessonId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data as unknown as LessonBundle | null;
-    },
-  });
+  const child = useQuery({ ...requeteRang(childId ?? ''), enabled: Boolean(childId) });
+  const lesson = useQuery({ ...requeteLecon<LessonBundle>(lessonId ?? ''), enabled: Boolean(lessonId) });
 
   // Les notions dont l'image est gagnée, lues au même endroit que la
   // collection : le paquet de fiches et le tableau de bord ne peuvent pas
@@ -1396,8 +1361,8 @@ export default function ChildSpace() {
     },
   });
 
-  if (lesson.isLoading || child.isLoading) return <Loading />;
-  if (lesson.error) return <ErrorNote error={lesson.error} />;
+  if (lesson.isLoading || child.isLoading) return <Chargement />;
+  if (lesson.error && !lesson.data) return <ErrorNote error={lesson.error} />;
 
   const bundle = lesson.data;
   const notions = [...(bundle?.notions ?? [])]

@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import Chargement from '../../components/Chargement';
 import { useQuery } from '@tanstack/react-query';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import CartePersonnage from '../../components/avatar/CartePersonnage';
@@ -6,7 +7,7 @@ import Collection from '../../components/Collection';
 import { useEnfant } from '../../components/EnTeteEnfant';
 import { BandeRang } from '../../components/jeu/Compteurs';
 import { Trophees } from '../../components/jeu/Quetes';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 
 /**
  * Ma case : ce qui est à lui. Son personnage, son grade, ses images, ses
@@ -17,8 +18,8 @@ export default function MaCase() {
   const enfant = useEnfant(childId);
   const bord = useQuery({ queryKey: ['tableau', childId], enabled: Boolean(childId), queryFn: () => chargerTableauDeBord(childId!) });
 
-  if (bord.isLoading) return <Loading />;
-  if (bord.error) return <ErrorNote error={bord.error} />;
+  if (bord.isLoading) return <Chargement />;
+  if (bord.error && !bord.data) return <ErrorNote error={bord.error} />;
   const d = bord.data!;
 
   return (

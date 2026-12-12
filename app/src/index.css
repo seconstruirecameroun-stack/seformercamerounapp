@@ -1057,3 +1057,60 @@ body {
     animation: none;
   }
 }
+
+/* ── L'attente d'une page (components/Chargement.tsx) ─────────────────────── */
+.chargement {
+  animation: chargement-vient 200ms 250ms both;
+}
+@keyframes chargement-vient {
+  from {
+    opacity: 0;
+  }
+}
+.chargement-passant {
+  animation: chargement-passe 3.3s linear infinite;
+}
+.chargement-passant > span {
+  transition:
+    transform 200ms var(--ease-out-quint),
+    opacity 200ms;
+}
+.chargement-passant[data-pris] > span {
+  transform: translateY(-22px) scale(1.35);
+  opacity: 0;
+}
+@keyframes chargement-passe {
+  to {
+    transform: translateX(-28rem);
+  }
+}
+.chargement-trot {
+  animation: chargement-trotte 300ms ease-in-out infinite alternate;
+}
+@keyframes chargement-trotte {
+  from {
+    transform: rotate(-3deg) scale(1.03, 0.97);
+  }
+  to {
+    transform: translateY(-6px) rotate(3deg);
+  }
+}
+.chargement-sol {
+  background: repeating-linear-gradient(90deg, var(--color-line) 0 22px, transparent 22px 34px);
+  border-radius: 99px;
+  animation: chargement-defile 260ms linear infinite;
+}
+@keyframes chargement-defile {
+  to {
+    background-position-x: -34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chargement-passant {
+    display: none;
+  }
+  .chargement-trot,
+  .chargement-sol {
+    animation: none;
+  }
+}

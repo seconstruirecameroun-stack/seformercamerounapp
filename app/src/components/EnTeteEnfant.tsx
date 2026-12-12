@@ -1,21 +1,13 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../lib/supabase';
+import { requeteEnfant } from '../lib/avance';
 import type { TableauDeBord } from '../lib/dashboard';
 import { Flamme } from './jeu/Compteurs';
 import KPoints from './jeu/KPoints';
 
 /** Le prénom et l'image de l'enfant, partagés par toutes ses pages. */
 export function useEnfant(childId: string | undefined) {
-  return useQuery({
-    queryKey: ['child', childId],
-    enabled: Boolean(childId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('children').select('id, first_name, avatar').eq('id', childId!).single();
-      if (error) throw error;
-      return data as { id: string; first_name: string; avatar: string | null };
-    },
-  });
+  return useQuery({ ...requeteEnfant(childId ?? ''), enabled: Boolean(childId) });
 }
 
 /**

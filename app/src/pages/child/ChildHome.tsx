@@ -1,4 +1,5 @@
 import { Link, useLocation, useParams } from 'react-router-dom';
+import Chargement from '../../components/Chargement';
 import { useQuery } from '@tanstack/react-query';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import { PALIERS } from '../../lib/paliers';
@@ -15,7 +16,7 @@ import { AnneauObjectif } from '../../components/jeu/Compteurs';
 import { Quetes } from '../../components/jeu/Quetes';
 import EnTeteEnfant, { useEnfant } from '../../components/EnTeteEnfant';
 import Onglets from '../../components/Onglets';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 
 const JOURS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 
@@ -169,8 +170,8 @@ export default function ChildHome() {
     queryFn: () => chargerTableauDeBord(childId!),
   });
 
-  if (enfant.isLoading || bord.isLoading) return <Loading />;
-  if (bord.error) return <ErrorNote error={bord.error} />;
+  if (enfant.isLoading || bord.isLoading) return <Chargement />;
+  if (bord.error && !bord.data) return <ErrorNote error={bord.error} />;
 
   const d = bord.data!;
   const prenom = enfant.data?.first_name ?? '';

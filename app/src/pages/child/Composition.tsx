@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Chargement from '../../components/Chargement';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -6,7 +7,7 @@ import { useSession } from '../../lib/auth';
 import { recordAttempt } from '../../lib/progress';
 import { rangDeLaClasse } from '../../lib/saisie';
 import { jouerSon } from '../../lib/sons';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 import ItemPlayer from '../../components/items/ItemPlayer';
 import type { Reponse } from '../../components/items/ItemPlayer';
 import PlateauJouable from '../../components/jeu/PlateauJouable';
@@ -337,7 +338,7 @@ export default function Composition() {
     suivante();
   }
 
-  if (compo.isLoading || enfant.isLoading) return <Loading label="La salle s’ouvre…" />;
+  if (compo.isLoading || enfant.isLoading) return <Chargement label="La salle s’ouvre…" />;
   if (compo.error) return <ErrorNote error={compo.error} />;
   if (!compo.data?.composition || !situation) {
     return (

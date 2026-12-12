@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import Chargement from '../../components/Chargement';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { chargerTableauDeBord } from '../../lib/dashboard';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 import { usePersonnage } from '../../components/avatar/personnage';
 import PersonnageIle from '../../components/ile/PersonnageIle';
 import { LeconAFinir, jourDuCours } from '../../components/ile/DialoguesIle';
@@ -46,7 +47,7 @@ export default function Archipel() {
   const ilotsFrere = useMemo(() => ilotsDeLArchipel(bordFrere.data?.lecons ?? [], new Date().toISOString()), [bordFrere.data]);
 
   if (bord.error) return <main className="mx-auto max-w-md p-4"><ErrorNote error={bord.error} /></main>;
-  if (!bord.data) return <Loading label="Le bateau part vers l’archipel…" />;
+  if (!bord.data) return <Chargement label="Le bateau part vers l’archipel…" />;
 
   const allumees = ilots.reduce((t, i) => t + i.allumees, 0);
   const total = ilots.reduce((t, i) => t + i.lecons.length, 0);

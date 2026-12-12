@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Chargement from '../../components/Chargement';
 import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -39,7 +40,7 @@ import { nomDeBarriere } from '../../components/aventure/Obstacles';
 import Onglets from '../../components/Onglets';
 import Duel from '../../components/jeu/Duel';
 import { chargerDuel } from '../../lib/duel';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 import type { ItemRow } from '../../types/db';
 
 /**
@@ -345,7 +346,7 @@ export default function Aventure() {
   }
 
   if (enfant.error || lecons.error) return <main className="mx-auto max-w-md p-4"><ErrorNote error={enfant.error ?? lecons.error} /></main>;
-  if (!enfant.data || !calcul || lecons.isLoading || dette.isLoading) return <Loading label="On prépare l’aventure…" />;
+  if (!enfant.data || !calcul || lecons.isLoading || dette.isLoading) return <Chargement label="On prépare l’aventure…" />;
 
   const prenom = enfant.data.first_name;
   const noms = new Map([[childId!, prenom], ...(frere ? [[frere.id, frere.first_name] as [string, string]] : [])]);

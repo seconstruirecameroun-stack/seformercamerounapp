@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import Chargement from '../../components/Chargement';
 import { useQuery } from '@tanstack/react-query';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import CarteLecon from '../../components/CarteLecon';
@@ -6,7 +7,7 @@ import { grouperParChapitre } from '../../lib/rangement';
 import Illustration from '../../components/Illustration';
 import KPoints from '../../components/jeu/KPoints';
 import Onglets from '../../components/Onglets';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 
 /**
  * Le dossier d'une matière, ouvert.
@@ -25,8 +26,8 @@ export default function Matiere() {
     queryFn: () => chargerTableauDeBord(childId!),
   });
 
-  if (bord.isLoading) return <Loading />;
-  if (bord.error) return <ErrorNote error={bord.error} />;
+  if (bord.isLoading) return <Chargement />;
+  if (bord.error && !bord.data) return <ErrorNote error={bord.error} />;
 
   const d = bord.data!;
   const matiere = d.matieres.find((m) => m.id === subjectId);

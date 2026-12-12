@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import Chargement from '../../components/Chargement';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { chargerRapports, type JourDeTravail, type Priorite } from '../../lib/rapport';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import type { ClassRow } from '../../types/db';
-import { ErrorNote, Loading, Vide } from '../../components/ui';
+import { ErrorNote, Vide } from '../../components/ui';
 import NouvelEnfant from '../../components/parent/NouvelEnfant';
 import { LIEN_PRINCIPAL, LIEN_SECOND, SousTitre, Titre } from '../../components/parent/Cadre';
 import type { EnfantDuParent } from './ParentSpace';
@@ -101,7 +102,7 @@ function Suite({ enfant }: { enfant: EnfantDuParent }) {
     queryFn: () => chargerTableauDeBord(enfant.id),
   });
 
-  if (rapport.isLoading) return <Loading label="Je relis ses séances…" />;
+  if (rapport.isLoading) return <Chargement label="Je relis ses séances…" />;
   if (rapport.error) return <ErrorNote error={rapport.error} />;
   if (!rapport.data) return null;
 

@@ -1,26 +1,34 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { SessionProvider, useSession } from './lib/auth';
-import { Loading } from './components/ui';
-import LoginPage from './pages/Login';
+import Chargement from './components/Chargement';
+import PageManquante from './components/PageManquante';
+import { avancerLecon } from './lib/avance';
+import { avancerLeReste, avancerPage, PAGES } from './lib/pages';
 import ProfilePicker from './pages/ProfilePicker';
 import Landing from './pages/Landing';
-import Confidentialite from './pages/Confidentialite';
-import ParentSpace from './pages/parent/ParentSpace';
-import FicheEnfant from './pages/parent/FicheEnfant';
 import PinGate from './components/PinGate';
-import ChildSpace from './pages/child/ChildSpace';
-import ChildHome from './pages/child/ChildHome';
-import Compo from './pages/child/Compo';
-import EspaceIle from './pages/child/EspaceIle';
-import MaCase from './pages/child/MaCase';
-import Matiere from './pages/child/Matiere';
-import Composition from './pages/child/Composition';
-import Personnage from './pages/child/Personnage';
-import MonIle from './pages/child/MonIle';
-import Archipel from './pages/child/Archipel';
-import Aventure from './pages/child/Aventure';
-import NouvelleComposition from './pages/parent/NouvelleComposition';
+
+// Chaque page dans son paquet : voir lib/pages.ts.
+const {
+  login: LoginPage,
+  confidentialite: Confidentialite,
+  parent: ParentSpace,
+  fiche: FicheEnfant,
+  lecon: ChildSpace,
+  ecole: ChildHome,
+  compo: Compo,
+  espaceIle: EspaceIle,
+  maCase: MaCase,
+  matiere: Matiere,
+  composition: Composition,
+  personnage: Personnage,
+  ile: MonIle,
+  archipel: Archipel,
+  aventure: Aventure,
+  nouvelleCompo: NouvelleComposition,
+} = PAGES;
 
 /**
  * Le banc d'essai ne vit que sur le serveur de développement.
@@ -40,20 +48,59 @@ const Banc = import.meta.env.DEV ? lazy(() => import('./pages/Banc')) : null;
  */
 function Accueil() {
   const { session, ready } = useSession();
-  if (!ready) return <Loading label="Ouverture de la session…" />;
+  if (!ready) return <Chargement label="Ouverture de la session…" />;
   return session ? <ProfilePicker /> : <Landing />;
 }
 
 function RequireParent({ children }: { children: React.ReactNode }) {
   const { session, ready } = useSession();
-  if (!ready) return <Loading label="Ouverture de la session…" />;
+  if (!ready) return <Chargement label="Ouverture de la session…" />;
   if (!session) return <Navigate to="/connexion" replace />;
   return <>{children}</>;
+}
+
+/**
+ * Prendre de l'avance, sans rien montrer.
+ *
+ * Le doigt posé sur un lien précède la navigation d'un dixième de seconde :
+ * la page et la leçon visées commencent déjà à venir.
+ */
+function Avance() {
+  const client = useQueryClient();
+  const { session } = useSession();
+  const { pathname } = useLocation();
+  const connecte = Boolean(session);
+
+  useEffect(() => avancerLeReste(connecte), [connecte]);
+
+  useEffect(() => {
+    const viser = (e: Event) => {
+      const lien = (e.target as Element | null)?.closest?.('a[href^="/"]');
+      const chemin = lien?.getAttribute('href')?.split(/[?#]/)[0];
+      if (!chemin) return;
+      avancerPage(chemin);
+      const lecon = /^\/enfant\/([^/]+)\/lecon\/([^/]+)$/.exec(chemin);
+      if (lecon && connecte) avancerLecon(client, lecon[1], lecon[2]);
+    };
+    document.addEventListener('pointerdown', viser, { passive: true });
+    return () => document.removeEventListener('pointerdown', viser);
+  }, [client, connecte]);
+
+  // Une version neuve est prête (voir sw.js) : on la prend en changeant de
+  // page, jamais au milieu d'une leçon ou d'une course.
+  useEffect(() => {
+    if (window.__versionPrete) window.location.reload();
+  }, [pathname]);
+
+  return null;
 }
 
 export default function App() {
   return (
     <SessionProvider>
+      <Avance />
+      <PageManquante>
+      <Suspense fallback={<Chargement />}>
       <Routes>
         <Route path="/connexion" element={<LoginPage />} />
         <Route path="/" element={<Accueil />} />
@@ -190,7 +237,7 @@ export default function App() {
           <Route
             path="/banc"
             element={
-              <Suspense fallback={<Loading />}>
+              <Suspense fallback={<Chargement />}>
                 <Banc />
               </Suspense>
             }
@@ -198,6 +245,8 @@ export default function App() {
         ) : null}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
+      </PageManquante>
     </SessionProvider>
   );
 }

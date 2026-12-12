@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
+import Chargement from '../../components/Chargement';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { preparerIllustration } from '../../lib/image';
 import type { FormeImage } from '../../lib/image';
-import { Card, ErrorNote, Loading, Pill, Vide } from '../../components/ui';
+import { Card, ErrorNote, Pill, Vide } from '../../components/ui';
 import { sourceIllustration } from '../../components/Illustration';
 
 /**
@@ -179,7 +180,7 @@ export default function Illustrations() {
     },
   });
 
-  if (lecons.isLoading) return <Loading />;
+  if (lecons.isLoading) return <Chargement />;
   if (lecons.error) return <ErrorNote error={lecons.error} />;
 
   // Seules les leçons issues d'un import portent des consignes : la leçon de

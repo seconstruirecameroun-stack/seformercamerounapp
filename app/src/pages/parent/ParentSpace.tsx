@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import Chargement from '../../components/Chargement';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -81,8 +82,8 @@ export default function ParentSpace() {
     void relireLeGuide();
   }, [relireLeGuide, ecranDemande, enfants.data?.length, aRelire.data]);
 
-  if (enfants.isLoading || guide.isLoading) return <Loading />;
-  if (enfants.error) return <ErrorNote error={enfants.error} />;
+  if (enfants.isLoading || guide.isLoading) return <Chargement />;
+  if (enfants.error && !enfants.data) return <ErrorNote error={enfants.error} />;
 
   // Le guide est une aide : s'il ne se charge pas, l'espace s'ouvre quand même.
   const faites = guide.data ?? RIEN_FAIT;

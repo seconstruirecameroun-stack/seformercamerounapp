@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import Chargement from './Chargement';
 import type { FormEvent, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { ErrorNote, Loading } from './ui';
+import { ErrorNote } from './ui';
 import Mascotte from './jeu/Mascotte';
 
 /**
@@ -66,7 +67,7 @@ export default function PinGate({ children }: { children: ReactNode }) {
     },
   });
 
-  if (codeDefini.isLoading) return <Loading label="Vérification du verrou…" />;
+  if (codeDefini.isLoading) return <Chargement label="Vérification du verrou…" />;
   if (codeDefini.error) return <ErrorNote error={codeDefini.error} />;
 
   // Aucun code défini : l'espace reste ouvert, et les réglages invitent à en

@@ -1,4 +1,5 @@
 import { useParams } from 'react-router-dom';
+import Chargement from '../../components/Chargement';
 import { useQuery } from '@tanstack/react-query';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import { compositionsDeLEnfant } from '../../lib/composition';
@@ -7,7 +8,7 @@ import Palmares from '../../components/epreuve/Palmares';
 import EnTeteEnfant from '../../components/EnTeteEnfant';
 import Illustration from '../../components/Illustration';
 import Onglets from '../../components/Onglets';
-import { ErrorNote, Loading } from '../../components/ui';
+import { ErrorNote } from '../../components/ui';
 
 /** L'espace Compo : les épreuves du mois, les bulletins, les médailles. */
 export default function Compo() {
@@ -15,7 +16,7 @@ export default function Compo() {
   const bord = useQuery({ queryKey: ['tableau', childId], enabled: Boolean(childId), queryFn: () => chargerTableauDeBord(childId!) });
   const compositions = useQuery({ queryKey: ['compositions', childId], enabled: Boolean(childId), queryFn: () => compositionsDeLEnfant(childId!) });
 
-  if (compositions.isLoading) return <Loading />;
+  if (compositions.isLoading) return <Chargement />;
 
   return (
     <main className="enfant ciel min-h-dvh">
