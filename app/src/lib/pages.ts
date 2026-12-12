@@ -85,22 +85,3 @@ export function avancerLeReste(connecte: boolean) {
   };
   auRepos(une);
 }
-
-/**
- * Une mise en ligne retire les anciens paquets : une app restée ouverte ne
- * les trouve plus. On repart alors sur la version neuve, une seule fois.
- */
-export function reprendreApresMiseEnLigne() {
-  window.addEventListener('vite:preloadError', () => {
-    try {
-      const dernier = Number(sessionStorage.getItem('reprise') ?? 0);
-      if (Date.now() - dernier < 20_000) return;
-      sessionStorage.setItem('reprise', String(Date.now()));
-    } catch {
-      return;
-    }
-    if (!navigator.onLine) return;
-    const repartir = () => window.location.reload();
-    ('caches' in window ? caches.delete('klassamy-page') : Promise.resolve()).then(repartir, repartir);
-  });
-}

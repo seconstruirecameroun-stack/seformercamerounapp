@@ -1,12 +1,11 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { joursSansJouer, OBJETS } from '../../lib/avatar';
 import DialogueJeu, { momentFort, type Dialogue } from '../jeu/DialogueJeu';
 import { JaugeEnergie, JaugeNiveau } from './Jauges';
 import { jourUTC, usePersonnage } from './personnage';
 import { fondDuStudio } from './apparence';
-
-const Avatar3D = lazy(() => import('./Avatar3D'));
+import Avatar3DSur from './Avatar3DSur';
 
 /**
  * Le personnage, sur la page d'accueil de l'enfant : la première chose qu'il
@@ -64,15 +63,13 @@ export default function CartePersonnage({ childId }: { childId: string }) {
     >
       <DialogueJeu dernier={moment} />
       <div className="grid grid-cols-[minmax(0,44%)_minmax(0,1fr)] items-center gap-2">
-        <Suspense fallback={<div style={{ height: 210 }} />}>
-          <Avatar3D
-            equipement={calcul.porte}
-            energie={calcul.energie}
-            apparence={reglages.apparence}
-            hauteur={210}
-            compact
-          />
-        </Suspense>
+        <Avatar3DSur
+          equipement={calcul.porte}
+          energie={calcul.energie}
+          apparence={reglages.apparence}
+          hauteur={210}
+          compact
+        />
         <div className="my-2 mr-2 grid gap-2 rounded-2xl bg-white-warm/90 p-2.5">
           <JaugeNiveau niveau={calcul.niveau} />
           <JaugeEnergie energie={calcul.energie} joursSans={Number.isFinite(sans) ? sans : 0} />

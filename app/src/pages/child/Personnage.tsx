@@ -1,4 +1,3 @@
-import { Suspense, lazy } from 'react';
 import Chargement from '../../components/Chargement';
 import { Link, useParams } from 'react-router-dom';
 import { ErrorNote } from '../../components/ui';
@@ -16,8 +15,7 @@ import {
   type Apparence,
 } from '../../components/avatar/apparence';
 import { NIVEAUX, joursSansJouer, type Emplacement, type ObjetPossede, type Rarete } from '../../lib/avatar';
-
-const Avatar3D = lazy(() => import('../../components/avatar/Avatar3D'));
+import Avatar3DSur from '../../components/avatar/Avatar3DSur';
 
 /**
  * La page du personnage : le héros en grand, ses objets, et l'échelle des
@@ -121,9 +119,13 @@ export default function Personnage() {
         </Link>
 
         <section className="overflow-hidden rounded-[var(--radius-card)] border-2 border-ink" style={{ background: fondDuStudio(reglages.apparence.fond) }}>
-          <Suspense fallback={<div style={{ height: 360 }} />}>
-            <Avatar3D equipement={calcul.porte} energie={calcul.energie} apparence={reglages.apparence} hauteur={360} />
-          </Suspense>
+          <Avatar3DSur
+            equipement={calcul.porte}
+            energie={calcul.energie}
+            apparence={reglages.apparence}
+            hauteur={360}
+            reessayer
+          />
           <p className={'pb-2 text-center text-[0.75rem] font-bold ' + (reglages.apparence.fond !== 'clair' ? 'text-white/80' : 'text-ink-2')}>
             Fais-le tourner du doigt · touche-le pour qu’il saute, salue ou tourne
           </p>
