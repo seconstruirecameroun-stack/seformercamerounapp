@@ -530,7 +530,7 @@ pas ce qu'il rate.
 
 | | Adresse |
 |---|---|
-| L'app | https://klassamy.netlify.app — redéployée à chaque poussée sur `main` |
+| L'app | https://klassamy.com (aussi klassamy.netlify.app) — redéployée à chaque poussée sur `main` |
 | La base, le stockage, les fonctions | projet Supabase `seformercamerounapp` |
 | Le dépôt | `seconstruirecameroun-stack/seformercamerounapp` |
 
