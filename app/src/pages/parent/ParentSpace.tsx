@@ -1,28 +1,27 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { useSession } from '../../lib/auth';
-import { Button, Card, ErrorNote, Field, Loading, Pill, Vide } from '../../components/ui';
-import ImportCourse from './ImportCourse';
-import Validation from './Validation';
-import Illustrations from './Illustrations';
-import Rappels from '../../components/parent/Rappels';
-import Progres from '../../components/parent/Progres';
-import NouvelEnfant from '../../components/parent/NouvelEnfant';
-import { verrouiller } from '../../components/PinGate';
-import Mascotte from '../../components/jeu/Mascotte';
+import { useCompte } from '../../lib/compte';
+import { useGuide } from '../../lib/guide';
+import { ErrorNote, Loading } from '../../components/ui';
+import Cadre, { type Onglet } from '../../components/parent/Cadre';
 import type { ClassRow } from '../../types/db';
+import Guide, { LECONS, LeconDuGuide } from './Guide';
+import Cours from './Cours';
+import Suivi from './Suivi';
+import Compte from './Compte';
+import Prolonger from './Prolonger';
 
-const ETAPES: Record<string, string> = {
-  importe: 'Importé',
-  en_lecture: 'Lecture en cours',
-  a_valider: 'À valider',
-  publie: 'Publié',
-  echec: 'Échec',
-};
+/**
+ * L'espace parent : apprendre à s'en servir, ajouter des cours, suivre les
+ * enfants, régler son compte.
+ *
+ * L'onglet vit dans l'adresse, pour que le bouton « retour » du téléphone
+ * fasse ce qu'on attend de lui et qu'un lien puisse mener droit à un écran.
+ */
 
-type ChildWithClass = {
+export type EnfantDuParent = {
   id: string;
   first_name: string;
   avatar: string | null;
@@ -31,398 +30,12 @@ type ChildWithClass = {
   classes: { code: string; subsystem: string } | null;
 };
 
-/**
- * Les enfants : la liste et l'ajout au même endroit.
- *
- * C'étaient deux cartes voisines, « Profils » puis « Ajouter un enfant ». Un
- * parent qui vient d'en ajouter un cherchait ensuite où il était passé. Le
- * formulaire est maintenant replié sous la liste : on le déplie quand on en a
- * besoin, et le résultat apparaît juste au-dessus.
- */
-/**
- * Les enfants : leur avancement, et de quoi en ajouter un.
- *
- * La liste des prénoms a cédé la place aux cartes de progression — c'est la
- * première chose qu'un parent vient voir, et c'était justement ce qui
- * manquait. Le formulaire d'ajout reste replié dessous : on l'ouvre deux fois
- * dans la vie de l'app.
- */
-/**
- * Les enfants : leur avancement, et de quoi en ajouter un.
- *
- * La liste des prénoms a cédé la place aux cartes de progression — c'est la
- * première chose qu'un parent vient voir. L'ajout, lui, est passé d'un
- * formulaire de trois champs à un assistant : on n'ajoute un enfant que deux
- * fois dans la vie de l'app, autant poser les bonnes questions ce jour-là.
- */
-function Enfants({
-  classes,
-  enfants,
-  chargement,
-  erreur,
-}: {
-  classes: ClassRow[];
-  enfants: ChildWithClass[];
-  chargement: boolean;
-  erreur: unknown;
-}) {
-  const [assistant, setAssistant] = useState(false);
-
-  // Presque toujours la même école d'un enfant à l'autre : on la propose.
-  const ecoleConnue = enfants.map((e) => e.school).find((s) => s && s.trim()) ?? null;
-
-  return (
-    <section className="grid gap-4">
-      <div>
-        <h2 className="text-lg font-extrabold">Vos enfants</h2>
-        <p className="mt-0.5 text-sm text-muted">Où ils en sont, et depuis quand.</p>
-      </div>
-
-      {chargement ? <Loading /> : null}
-      {erreur ? <ErrorNote error={erreur} /> : null}
-
-      <Progres enfants={enfants} />
-
-      {!chargement && enfants.length === 0 && !assistant ? (
-        <Vide
-          titre="Aucun profil pour l’instant"
-          texte="Ajoutez un premier enfant : c’est lui qui recevra les cours que vous importerez."
-          action={<Button onClick={() => setAssistant(true)}>Ajouter un enfant</Button>}
-        />
-      ) : null}
-
-      {assistant ? (
-        <NouvelEnfant
-          classes={classes}
-          ecoleConnue={ecoleConnue}
-          onFini={() => setAssistant(false)}
-        />
-      ) : enfants.length > 0 ? (
-        <Button
-          variant="secondary"
-          className="justify-self-start"
-          onClick={() => setAssistant(true)}
-        >
-          + Ajouter un enfant
-        </Button>
-      ) : null}
-    </section>
-  );
-}
-
-function PinSetup() {
-  const [pin, setPin] = useState('');
-  const [done, setDone] = useState(false);
-
-  const isSet = useQuery({
-    queryKey: ['pin-set'],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('parent_pin_is_set');
-      if (error) throw error;
-      return data as boolean;
-    },
-  });
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.rpc('set_parent_pin', { new_pin: pin });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      setPin('');
-      setDone(true);
-      isSet.refetch();
-    },
-  });
-
-  return (
-    <Card
-      titre="Code de l’espace parent"
-      sous="Quatre chiffres qui protègent l’import, la validation et les réglages."
-    >
-      <p
-        className={
-          'rounded-2xl px-4 py-3 text-sm font-semibold ' +
-          (isSet.data ? 'bg-leaf/15 text-leaf' : 'bg-gold/25 text-ink-2')
-        }
-      >
-        {isSet.data
-          ? 'Un code est défini. Vous pouvez le remplacer ci-dessous.'
-          : 'Aucun code pour l’instant : sur cet appareil, l’espace parent est ouvert à tous — y compris à vos enfants.'}
-      </p>
-      <form
-        className="mt-4 flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate();
-        }}
-      >
-        <Field
-          label="Nouveau code"
-          inputMode="numeric"
-          maxLength={4}
-          value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-        />
-        <Button type="submit" disabled={pin.length !== 4 || save.isPending}>
-          Enregistrer
-        </Button>
-      </form>
-      {save.error ? <ErrorNote error={save.error} /> : null}
-      {done ? <p className="mt-3 text-sm text-leaf">Code enregistré.</p> : null}
-    </Card>
-  );
-}
-
-function Library() {
-  const qc = useQueryClient();
-
-  const lessons = useQuery({
-    queryKey: ['lessons'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('lessons')
-        .select('id, title, lang, chapter, status, subjects(label), notions(count)')
-        .order('sort_order');
-      if (error) throw error;
-      return data as unknown as Array<{
-        id: string;
-        title: string;
-        lang: string;
-        chapter: string | null;
-        status: string;
-        subjects: { label: string } | null;
-        notions: Array<{ count: number }>;
-      }>;
-    },
-  });
-
-  const seed = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.rpc('seed_demo_prehistoire');
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['lessons'] }),
-  });
-
-  return (
-    <Card
-      titre="Bibliothèque"
-      sous="Tout ce que vos enfants peuvent déjà jouer."
-      actions={
-        <Button variant="secondary" onClick={() => seed.mutate()} disabled={seed.isPending}>
-          {seed.isPending ? 'Chargement…' : 'Leçon de démonstration'}
-        </Button>
-      }
-    >
-      {seed.error ? <div className="mb-3"><ErrorNote error={seed.error} /></div> : null}
-
-      {lessons.isLoading ? <Loading /> : null}
-      {lessons.error ? <ErrorNote error={lessons.error} /> : null}
-
-      <ul className="grid gap-3">
-        {(lessons.data ?? []).map((lesson) => (
-          <li
-            key={lesson.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line px-4 py-3"
-          >
-            <div>
-              <strong>{lesson.title}</strong>
-              <small className="ml-2 text-muted">
-                {lesson.subjects?.label ?? 'Matière à définir'} · {lesson.lang.toUpperCase()} ·{' '}
-                {lesson.notions?.[0]?.count ?? 0} notions
-              </small>
-            </div>
-            <Pill>{lesson.status === 'approved' ? 'publiée' : lesson.status}</Pill>
-          </li>
-        ))}
-      </ul>
-
-      {lessons.data && lessons.data.length === 0 ? (
-        <Vide
-          titre="Aucune leçon publiée"
-          texte="Importez un cours photographié, ou chargez la leçon de démonstration pour voir à quoi ressemble le jeu."
-        />
-      ) : null}
-    </Card>
-  );
-}
-
-/**
- * Les documents importés, regroupés par envoi.
- *
- * Un envoi (batch_id) correspond à ce que le parent a photographié d'un coup.
- * C'est le candidat naturel pour « une leçon », mais rien n'est figé : le
- * découpage réel se décide à l'extraction, puis se corrige à la validation.
- */
-function BoutonLecture({ batchId, stage }: { batchId: string | null; stage: string }) {
-  const qc = useQueryClient();
-  const lire = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke('analyze-document', {
-        body: { batch_id: batchId },
-      });
-      if (error) throw error;
-      const lecture = data as {
-        lecons?: Array<{ id: string; titre: string; notions: number }>;
-        notions?: number;
-        avertissements?: string[];
-      };
-
-      // La relance enchaîne comme l'envoi : une lecture sans questions donne
-      // une leçon que l'enfant peut lire mais pas jouer.
-      const avertissements = [...(lecture.avertissements ?? [])];
-      let questions = 0;
-      for (const L of lecture.lecons ?? []) {
-        const q = await supabase.functions.invoke('write-questions', {
-          body: { lesson_id: L.id },
-        });
-        if (q.error) {
-          avertissements.push(`« ${L.titre} » : questions non écrites (${q.error.message}).`);
-          continue;
-        }
-        const res = q.data as { questions: number; avertissements?: string[] };
-        questions += res.questions;
-        avertissements.push(...(res.avertissements ?? []));
-      }
-      return { notions: lecture.notions, questions, avertissements };
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['documents'] });
-      qc.invalidateQueries({ queryKey: ['validation'] });
-    },
-  });
-
-  if (!batchId) return null;
-
-  return (
-    <div className="mt-2">
-      <Button
-        variant="secondary"
-        onClick={() => lire.mutate()}
-        disabled={lire.isPending || stage === 'en_lecture'}
-      >
-        {lire.isPending ? 'Lecture en cours…' : stage === 'echec' ? 'Relancer la lecture' : 'Lire ce cours'}
-      </Button>
-      {lire.error ? (
-        <div className="mt-2">
-          <ErrorNote error={lire.error} />
-        </div>
-      ) : null}
-      {lire.data ? (
-        <p className="mt-2 text-sm text-leaf">
-          {lire.data.notions} notions et {lire.data.questions} questions. À relire dans « À valider ».
-        </p>
-      ) : null}
-      {lire.data?.avertissements && lire.data.avertissements.length > 0 ? (
-        <ul className="mt-2 rounded-2xl bg-gold/20 px-4 py-3 text-sm">
-          {lire.data.avertissements.map((a, i) => (
-            <li key={i}>⚠ {a}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function Documents() {
-  const docs = useQuery({
-    queryKey: ['documents'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('documents')
-        .select(
-          'id, batch_id, page_no, original_name, kind, stage, stage_error, lang, created_at, ' +
-            'children(first_name), subjects(label)',
-        )
-        .order('created_at', { ascending: false })
-        .order('page_no');
-      if (error) throw error;
-      return data as unknown as Array<{
-        id: string;
-        batch_id: string | null;
-        page_no: number;
-        original_name: string | null;
-        kind: string;
-        stage: string;
-        stage_error: string | null;
-        lang: string | null;
-        created_at: string;
-        children: { first_name: string } | null;
-        subjects: { label: string } | null;
-      }>;
-    },
-  });
-
-  const envois = new Map<string, NonNullable<typeof docs.data>>();
-  for (const d of docs.data ?? []) {
-    const cle = d.batch_id ?? d.id;
-    if (!envois.has(cle)) envois.set(cle, []);
-    envois.get(cle)!.push(d);
-  }
-
-  return (
-    <Card
-      titre="Documents importés"
-      sous="Chaque envoi, et où il en est de sa lecture."
-    >
-      {docs.isLoading ? <Loading /> : null}
-      {docs.error ? <ErrorNote error={docs.error} /> : null}
-
-      {envois.size === 0 && !docs.isLoading ? (
-        <Vide
-          titre="Rien d’importé pour l’instant"
-          texte="Les pages que vous photographiez apparaîtront ici, groupées par envoi, avec leur état d’avancement."
-        />
-      ) : null}
-
-      <ul className="grid gap-3">
-        {[...envois.values()].map((pages) => {
-          const tete = pages[0];
-          const enEchec = pages.find((p) => p.stage === 'echec');
-          return (
-            <li key={tete.batch_id ?? tete.id} className="rounded-2xl border border-line px-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <strong>{tete.subjects?.label ?? 'Matière à définir'}</strong>
-                  <small className="ml-2 text-muted">
-                    {tete.children?.first_name ?? 'Enfant supprimé'} · {tete.kind} · {pages.length}{' '}
-                    page{pages.length > 1 ? 's' : ''}
-                    {tete.lang ? ' · ' + tete.lang.toUpperCase() : ''}
-                  </small>
-                </div>
-                <Pill>{ETAPES[tete.stage] ?? tete.stage}</Pill>
-              </div>
-              <ol className="mt-2 grid gap-1 text-sm text-muted">
-                {pages.map((p) => (
-                  <li key={p.id}>
-                    {p.page_no}. {p.original_name ?? 'sans nom'}
-                  </li>
-                ))}
-              </ol>
-              {enEchec?.stage_error ? (
-                <p className="mt-2 text-sm font-semibold text-clay-dark">{enEchec.stage_error}</p>
-              ) : null}
-              {tete.stage === 'importe' || tete.stage === 'echec' ? (
-                <BoutonLecture batchId={tete.batch_id} stage={tete.stage} />
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-
-      <p className="mt-4 text-sm text-muted">
-        La lecture appelle la fonction d’extraction : elle transcrit les pages, en tire un résumé
-        et des notions, puis dépose le tout dans « À valider ». Rien n’atteint l’enfant avant
-        votre relecture.
-      </p>
-    </Card>
-  );
-}
+const ONGLETS: Onglet[] = ['guide', 'cours', 'enfants', 'compte'];
+const RIEN_FAIT = LECONS.map(() => false);
 
 export default function ParentSpace() {
-  const navigate = useNavigate();
-  const { session } = useSession();
+  const [params] = useSearchParams();
+
   const classes = useQuery({
     queryKey: ['classes'],
     queryFn: async () => {
@@ -432,7 +45,7 @@ export default function ParentSpace() {
     },
   });
 
-  const children = useQuery({
+  const enfants = useQuery({
     queryKey: ['children'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -440,88 +53,102 @@ export default function ParentSpace() {
         .select('id, first_name, avatar, class_id, school, classes(code, subsystem)')
         .order('created_at');
       if (error) throw error;
-      return data as unknown as ChildWithClass[];
+      return data as unknown as EnfantDuParent[];
     },
   });
 
+  // Sous la clé « validation » : publier ou recevoir une leçon la rafraîchit.
+  const aRelire = useQuery({
+    queryKey: ['validation', 'nombre'],
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from('lessons')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+
+  const compte = useCompte();
+  const guide = useGuide();
+
+  // Les leçons se cochent sur des gestes faits dans les autres onglets : on
+  // relit à chaque changement d'écran, sans attendre un rechargement.
+  const relireLeGuide = guide.refetch;
+  const ecranDemande = params.toString();
+  useEffect(() => {
+    void relireLeGuide();
+  }, [relireLeGuide, ecranDemande, enfants.data?.length, aRelire.data]);
+
+  if (enfants.isLoading || guide.isLoading) return <Loading />;
+  if (enfants.error) return <ErrorNote error={enfants.error} />;
+
+  // Le guide est une aide : s'il ne se charge pas, l'espace s'ouvre quand même.
+  const faites = guide.data ?? RIEN_FAIT;
+  const liste = enfants.data ?? [];
+
+  // On ouvre sur le guide tant que le premier cours n'est pas publié ; après,
+  // sur les enfants, qui sont la raison de revenir.
+  const demande = params.get('onglet') as Onglet | null;
+  const debutant = guide.data ? faites.slice(0, 3).includes(false) : false;
+  const onglet: Onglet = demande && ONGLETS.includes(demande) ? demande : debutant ? 'guide' : 'enfants';
+
+  const numero = onglet === 'guide' ? Number(params.get('lecon')) : 0;
+  const lecon = Number.isInteger(numero) && numero >= 1 && numero <= LECONS.length ? numero : 0;
+  const payer = onglet === 'compte' && params.get('ecran') === 'payer';
+  const formule = params.get('formule');
+
+  const prochaine = faites.indexOf(false);
+  const retour = lecon
+    ? { vers: '/parent?onglet=guide', titre: `Leçon ${lecon} · ${LECONS[lecon - 1].titre}` }
+    : payer
+      ? { vers: '/parent?onglet=compte', titre: 'Votre compte' }
+      : undefined;
+
   return (
-    <main className="ciel min-h-screen pb-16">
-      <div className="mx-auto grid max-w-4xl grid-cols-1 gap-5 px-4 py-6 sm:px-6">
-        {/* L'en-tête porte le lionceau en petit : c'est la même maison que
-            l'espace enfant, vue depuis le bureau du parent. */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Mascotte taille={44} className="shrink-0" />
-            <div>
-              <Pill>Espace parent</Pill>
-              <h1 className="mt-1.5 text-2xl font-black sm:text-3xl">Les cours de vos enfants</h1>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => {
-                // Quitter l'espace parent le referme : sinon le verrou ne
-                // protegerait que la premiere visite de l'onglet.
-                verrouiller();
-                navigate('/');
-              }}
-            >
-              Espace enfant
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                verrouiller();
-                supabase.auth.signOut();
-              }}
-            >
-              Se déconnecter
-            </Button>
-          </div>
-        </header>
-
-        {/* Trois blocs visibles, et le reste dans un tiroir. L'espace parent
-            empilait huit sections de même poids : on y cherchait longtemps ce
-            qu'on vient y faire presque chaque jour — voir où en sont les
-            enfants, et ajouter le cours du soir. */}
-        <Enfants
-          classes={classes.data ?? []}
-          enfants={children.data ?? []}
-          chargement={children.isLoading}
-          erreur={children.error}
+    <Cadre
+      onglet={onglet}
+      aRelire={aRelire.data ?? 0}
+      guide={
+        guide.data
+          ? { faites, prochaine: prochaine < 0 ? null : `Leçon ${prochaine + 1} : ${LECONS[prochaine].titre.toLowerCase()}` }
+          : null
+      }
+      retour={retour}
+      ecran={`${onglet}-${lecon}-${payer}`}
+    >
+      {lecon ? (
+        <LeconDuGuide key={lecon} numero={lecon} faite={faites[lecon - 1]} premierEnfant={liste[0]?.id ?? null} />
+      ) : onglet === 'guide' ? (
+        <Guide faites={faites} />
+      ) : onglet === 'cours' ? (
+        <Cours
+          key={`${params.get('envoyer')}-${params.get('relire')}`}
+          enfants={liste}
+          compte={compte.data}
+          aRelire={aRelire.data ?? 0}
+          envoyer={params.get('envoyer') === '1'}
+          relire={params.get('relire') === '1'}
         />
-
-        <ImportCourse enfants={children.data ?? []} />
-        <Validation />
-
-        <details className="rounded-[var(--radius-card)] border border-line bg-white-warm/70 px-5 py-4 sm:px-6">
-          <summary className="cursor-pointer list-none marker:content-['']">
-            <span className="flex items-center justify-between gap-3">
-              <span>
-                <strong className="block text-lg font-extrabold">Réglages et outils</strong>
-                <span className="mt-0.5 block text-sm text-muted">
-                  Documents importés, rappels du soir, bibliothèque, illustrations, code d’accès.
-                </span>
-              </span>
-              <span aria-hidden="true" className="shrink-0 text-xl text-clay">
-                <span className="group-open:hidden">+</span>
-              </span>
-            </span>
-          </summary>
-
-          <div className="mt-5 grid gap-5">
-            <Documents />
-            {session?.user.id ? (
-              <Rappels parentId={session.user.id} enfants={children.data ?? []} />
-            ) : null}
-            <Library />
-            <Illustrations />
-            <PinSetup />
-          </div>
-        </details>
-
-      </div>
-    </main>
+      ) : onglet === 'enfants' ? (
+        <Suivi
+          key={params.get('ajouter')}
+          enfants={liste}
+          classes={classes.data ?? []}
+          ajouter={params.get('ajouter') === '1'}
+        />
+      ) : payer ? (
+        compte.data ? (
+          <Prolonger key={formule} compte={compte.data} formuleDemandee={formule} />
+        ) : compte.error ? (
+          <ErrorNote error={compte.error} />
+        ) : (
+          <Loading />
+        )
+      ) : (
+        <Compte compte={compte.data} erreur={compte.error} enfants={liste} reglage={params.get('reglage')} />
+      )}
+    </Cadre>
   );
 }

@@ -175,6 +175,16 @@ Deno.serve(async (req) => {
   const marquer = (stage: string, erreur: string | null = null) =>
     supabase.from('documents').update({ stage, stage_error: erreur }).in('id', ids);
 
+  // La limite de l'abonnement se vérifie ici, avant la lecture, parce que
+  // c'est la lecture qui coûte. Les pages restent déposées : le parent pourra
+  // relancer sans rien renvoyer. Si la question échoue, on lit quand même :
+  // mieux vaut une leçon offerte qu'un cours refusé à tort.
+  const { data: permis, error: errPermis } = await supabase.rpc('peut_lire_un_cours');
+  if (errPermis) console.error('peut_lire_un_cours', errPermis.message);
+  else if (permis === false) {
+    return repondre({ erreur: 'Vos nouvelles leçons sont utilisées.', limite: true }, 402);
+  }
+
   await marquer('en_lecture');
 
   try {

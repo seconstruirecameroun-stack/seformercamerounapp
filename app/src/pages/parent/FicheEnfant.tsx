@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -12,6 +12,7 @@ import { Button, Card, ErrorNote, Loading, Pill, Vide } from '../../components/u
 import Mascotte from '../../components/jeu/Mascotte';
 import { verrouiller } from '../../components/PinGate';
 import { supabase } from '../../lib/supabase';
+import { noterRapportLu } from '../../lib/guide';
 import type { ItemKind, NotionKind } from '../../types/db';
 
 /**
@@ -348,6 +349,12 @@ export default function FicheEnfant() {
 
   const r = rapports.data?.[fenetre];
 
+  // La quatrième leçon du guide se coche quand le rapport est vraiment affiché.
+  const affiche = Boolean(rapports.data);
+  useEffect(() => {
+    if (affiche) noterRapportLu();
+  }, [affiche]);
+
   return (
     <main className="min-h-dvh bg-paper px-4 py-8 sm:px-6">
       <div className="mx-auto grid w-full max-w-3xl gap-5">
@@ -378,7 +385,7 @@ export default function FicheEnfant() {
                 Son espace
               </Link>
             ) : null}
-            <Button variant="secondary" onClick={() => navigate('/parent')}>
+            <Button variant="secondary" onClick={() => navigate('/parent?onglet=enfants')}>
               Espace parent
             </Button>
             <Button

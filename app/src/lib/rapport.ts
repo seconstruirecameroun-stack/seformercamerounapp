@@ -340,19 +340,12 @@ function parts(
   return { meilleure: retenues[0], pire: retenues[retenues.length - 1] };
 }
 
-export function construireRapport(
-  prenom: string,
-  fenetre: Fenetre,
-  essais: Essai[],
-  reperes: Map<string, Repere>,
-  manches: Array<{ reussie: boolean; created_at: string }>,
-  premiereReponsePar: Map<string, boolean>,
-  leconsValidees: number,
-): Rapport {
-  const vide = essais.length === 0;
-
-  // ── Les séances : des réponses qui se suivent de près ───────────────────
-  const tries = [...essais].sort((a, b) => a.created_at.localeCompare(b.created_at));
+/**
+ * Les réponses qui se suivent de près font une séance.
+ *
+ * Les essais arrivent dans l'ordre du temps.
+ */
+function enSeances(tries: Essai[]): Essai[][] {
   const seances: Essai[][] = [];
   for (const e of tries) {
     const courante = seances[seances.length - 1];
@@ -367,13 +360,53 @@ export function construireRapport(
       courante.push(e);
     }
   }
+  return seances;
+}
 
-  const minutes = seances.reduce((total, s) => {
-    const debut = new Date(s[0].created_at).getTime();
-    const fin = new Date(s[s.length - 1].created_at).getTime();
-    // Une séance d'une seule question dure au moins le temps de la lire.
-    return total + Math.max(fin - debut, 20_000);
-  }, 0) / 60_000;
+/** Une séance d'une seule question dure au moins le temps de la lire. */
+function dureeSeance(s: Essai[]): number {
+  const debut = new Date(s[0].created_at).getTime();
+  const fin = new Date(s[s.length - 1].created_at).getTime();
+  return Math.max(fin - debut, 20_000);
+}
+
+export type JourDeTravail = { jour: string; minutes: number };
+
+/**
+ * Les sept derniers jours, aujourd'hui compris, et les minutes de chacun.
+ *
+ * Un jour joué compte au moins une minute : l'afficher à zéro dirait au
+ * parent que l'enfant n'a pas ouvert l'app ce jour-là.
+ */
+export function minutesParJour(essais: Essai[], maintenant = new Date()): JourDeTravail[] {
+  const parJour = new Map<string, number>();
+  const tries = [...essais].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  for (const s of enSeances(tries)) {
+    const jour = jourLocal(s[0].created_at);
+    parJour.set(jour, (parJour.get(jour) ?? 0) + dureeSeance(s));
+  }
+  return [6, 5, 4, 3, 2, 1, 0].map((recul) => {
+    const jour = jourLocal(new Date(maintenant.getTime() - recul * 86_400_000).toISOString());
+    const ms = parJour.get(jour);
+    return { jour, minutes: ms === undefined ? 0 : Math.max(1, Math.round(ms / 60_000)) };
+  });
+}
+
+export function construireRapport(
+  prenom: string,
+  fenetre: Fenetre,
+  essais: Essai[],
+  reperes: Map<string, Repere>,
+  manches: Array<{ reussie: boolean; created_at: string }>,
+  premiereReponsePar: Map<string, boolean>,
+  leconsValidees: number,
+): Rapport {
+  const vide = essais.length === 0;
+
+  // ── Les séances : des réponses qui se suivent de près ───────────────────
+  const tries = [...essais].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const seances = enSeances(tries);
+  const minutes = seances.reduce((total, s) => total + dureeSeance(s), 0) / 60_000;
 
   const durees = essais
     .map((e) => e.duration_ms)
@@ -484,7 +517,7 @@ export function construireRapport(
  */
 export async function chargerRapports(
   childId: string,
-): Promise<{ semaine: Rapport; debut: Rapport }> {
+): Promise<{ semaine: Rapport; debut: Rapport; parJour: JourDeTravail[] }> {
   const { data: enfant, error: erreurEnfant } = await supabase
     .from('children')
     .select('first_name')
@@ -633,5 +666,9 @@ export async function chargerRapports(
     );
   };
 
-  return { semaine: fabrique('semaine'), debut: fabrique('debut') };
+  return {
+    semaine: fabrique('semaine'),
+    debut: fabrique('debut'),
+    parJour: minutesParJour(essais),
+  };
 }
