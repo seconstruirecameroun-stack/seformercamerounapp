@@ -211,7 +211,7 @@ export default function Comprendre({ childId, parentId, rang, notions, lecons, r
   // ── La liste des notions à comprendre. ────────────────────────────────────
   return (
     <section ref={haut} className="scroll-mt-3 rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-4">
-      <p className="text-kid-xs font-black tracking-wide text-clay-dark">📘 AVANT DE REPARTIR, COMPRENDS BIEN CES NOTIONS</p>
+      <h2 className="text-kid-lg leading-tight font-bold">Avant de repartir, comprends ces notions</h2>
       <p className="mt-1 text-kid-sm font-bold leading-snug text-ink-2">
         Tu t’es trompé à une barrière. Pour chaque notion : lis-la, puis réponds à ses questions, de la plus facile à la plus difficile.
         Une faute te fait redescendre d’une marche.
@@ -239,7 +239,9 @@ export default function Comprendre({ childId, parentId, rang, notions, lecons, r
                 <span className="mt-1 line-clamp-3 block text-kid-sm font-black leading-snug">{detail?.statement ?? '…'}</span>
                 <span className="mt-2 flex items-end justify-between gap-2">
                   <Marches notion={x} petit />
-                  <span className={'text-kid font-black ' + (x.comprise ? 'text-leaf' : '')}>{x.comprise ? 'Comprise !' : 'Comprendre ▶'}</span>
+                  <span className={'text-kid font-bold ' + (x.comprise ? 'text-leaf' : 'rounded-full bg-clay px-5 py-3 text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]')}>
+                    {x.comprise ? 'Comprise !' : 'Comprendre'}
+                  </span>
                 </span>
               </button>
             </li>
@@ -267,9 +269,9 @@ function Marches({ notion, petit }: { notion: NotionARefaire; petit?: boolean })
               : i === notion.marche
                 ? 'border-ink bg-gold text-ink'
                 : 'border-line bg-white-warm text-ink-2') +
-            (petit ? ' w-7 text-[12px]' : ' w-11 text-kid-sm')
+            (petit ? ' w-8 text-kid-xs' : ' w-11 text-kid-sm')
           }
-          style={{ height: (petit ? 16 : 28) + i * (petit ? 6 : 10) }}
+          style={{ height: (petit ? 24 : 28) + i * (petit ? 6 : 10) }}
         >
           {i < notion.marche ? '✓' : m}
         </span>

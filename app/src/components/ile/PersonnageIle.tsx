@@ -22,12 +22,15 @@ export default function PersonnageIle({
   energie,
   marche = false,
   dort = false,
+  course,
 }: {
   apparence: Apparence;
   equipement: Equipement;
   energie: number;
   marche?: boolean;
   dort?: boolean;
+  /** Dans la grande aventure : il est tourné vers la route, et ses jambes et ses bras courent. */
+  course?: 'court' | 'saute' | 'arret';
 }) {
   const id = (e: Emplacement) => equipement[e]?.id;
   const gris = (e: Emplacement) => (equipement[e]?.eteint ? '#9ca3af' : undefined);
@@ -39,13 +42,21 @@ export default function PersonnageIle({
 
   return (
     <g>
-      <style>{'@keyframes ile-sautille{50%{transform:translateY(-3px)}}@keyframes ile-aura{50%{opacity:.25}}@keyframes ile-baille{50%{transform:scaleY(1.6)}}'}</style>
-      <ellipse cx={0} cy={2} rx={10} ry={4} fill="#00000025" />
+      <style>{'@keyframes ile-sautille{50%{transform:translateY(-3px)}}@keyframes ile-foulee{from{transform:rotate(38deg)}to{transform:rotate(-38deg)}}@keyframes ile-aura{50%{opacity:.25}}@keyframes ile-baille{50%{transform:scaleY(1.6)}}'}</style>
+      {course ? null : <ellipse cx={0} cy={2} rx={10} ry={4} fill="#00000025" />}
       {auraCouleur ? <ellipse cx={0} cy={-22} rx={17} ry={26} fill={auraCouleur} opacity={0.45} style={{ animation: 'ile-aura 1.4s ease-in-out infinite' }} /> : null}
       <Compagnon id={id('compagnon')} />
       <g style={marche ? { animation: 'ile-sautille 0.21s ease-in-out infinite' } : undefined}>
         <Dos id={id('dos')} gris={gris('dos')} />
         {/* Les jambes et les pieds */}
+        {course ? <Bras pose={course} cote={1} haut={haut} peau={apparence.peau} /> : null}
+        {course ? (
+          <>
+            <Jambe pose={course} cote={1} bas={apparence.bas} pied={piedDe(id('pieds'))} />
+            <Jambe pose={course} cote={-1} bas={apparence.bas} pied={piedDe(id('pieds'))} />
+          </>
+        ) : (
+          <>
         <rect x={-6} y={-13} width={5} height={13} rx={2} fill={apparence.bas} />
         <rect x={1} y={-13} width={5} height={13} rx={2} fill={apparence.bas} />
         {id('pieds') ? (
@@ -54,22 +65,65 @@ export default function PersonnageIle({
             <rect x={0.5} y={-3} width={7} height={4} rx={2} fill={id('pieds') === 'bottes' ? '#facc15' : '#f8fafc'} stroke="#00000030" />
           </>
         ) : null}
+          </>
+        )}
         {/* Le corps */}
         <rect x={-9} y={-30} width={18} height={19} rx={5} fill={haut} stroke="#00000020" />
         {corps === 'maillot' ? <rect x={-9} y={-24} width={18} height={3} fill="#facc15" /> : null}
         {id('accessoire') === 'chaine-or' ? <path d="M-5,-29 q5,7 10,0" stroke={gris('accessoire') ?? OR} strokeWidth={1.6} fill="none" /> : null}
         {id('accessoire') === 'bandouliere' || id('accessoire') === 'bretelles' ? <line x1={-8} y1={-29} x2={8} y2={-13} stroke="#141416" strokeWidth={2} /> : null}
         <Main id={id('main')} gris={gris('main')} />
+        {course ? <Bras pose={course} cote={-1} haut={haut} peau={apparence.peau} /> : null}
         {/* La tête */}
         <circle cx={0} cy={-38} r={9} fill={apparence.peau} />
         {id('tete') !== 'capuche' ? <path d="M-10,-39 q1,-12 10,-12 q10,0 10,12 q-4,-6 -10,-6 q-6,0 -10,6z" fill={apparence.cheveux} /> : null}
-        <Visage dort={dort} fatigue={fatigue} />
-        <Lunettes id={id('visage')} />
+        <g transform={course ? 'translate(2.5 0)' : undefined}>
+          <Visage dort={dort} fatigue={fatigue} />
+          <Lunettes id={id('visage')} />
+        </g>
         <Tete id={id('tete')} gris={gris('tete')} haut={apparence.haut} />
         {dort || fatigue ? (
           <text x={10} y={-50} fontSize={11} fontWeight={900} fill="#2f6db5">{dort ? 'z z' : 'z'}</text>
         ) : null}
       </g>
+    </g>
+  );
+}
+
+function piedDe(id?: string): string {
+  return id === 'bottes' ? '#facc15' : id ? '#f8fafc' : '#4a3226';
+}
+
+/** Une jambe qui court : elle tourne à la hanche. */
+function Jambe({ pose, cote, bas, pied }: { pose: 'court' | 'saute' | 'arret'; cote: 1 | -1; bas: string; pied: string }) {
+  const x = cote * 2.5;
+  return (
+    <g
+      style={{
+        transformOrigin: `${x}px -13px`,
+        transform: pose === 'saute' ? `rotate(${cote * -32}deg)` : undefined,
+        animation: pose === 'court' ? `ile-foulee 0.19s ease-in-out ${cote > 0 ? '0s' : '-0.19s'} infinite alternate` : undefined,
+      }}
+    >
+      <rect x={x - 2.8} y={-15} width={5.6} height={14} rx={2.6} fill={bas} />
+      <rect x={x - 3} y={-4} width={8.5} height={4.5} rx={2.2} fill={pied} />
+    </g>
+  );
+}
+
+/** Un bras qui balance à l'opposé des jambes ; en l'air, les deux se lèvent. */
+function Bras({ pose, cote, haut, peau }: { pose: 'court' | 'saute' | 'arret'; cote: 1 | -1; haut: string; peau: string }) {
+  const x = cote * 7.5;
+  return (
+    <g
+      style={{
+        transformOrigin: `${x}px -27px`,
+        transform: pose === 'saute' ? `rotate(${cote * -125}deg)` : undefined,
+        animation: pose === 'court' ? `ile-foulee 0.19s ease-in-out ${cote > 0 ? '-0.19s' : '0s'} infinite alternate` : undefined,
+      }}
+    >
+      <rect x={x - 2.6} y={-29} width={5.2} height={12} rx={2.6} fill={haut} stroke="#00000020" strokeWidth={0.8} />
+      <circle cx={x} cy={-16.5} r={2.8} fill={peau} />
     </g>
   );
 }

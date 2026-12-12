@@ -18,11 +18,8 @@ import PersonnageIle, { type Equipement } from './PersonnageIle';
  * dialogue du pouvoir qui manque, la fête d'une zone qui s'ouvre, et la
  * fiche de son personnage.
  *
- * Chaque carte a sa propre couche (will-change) : sans elle, Chrome peignait
- * la carte sous l'île, dont la caméra est animée, alors qu'elle recevait
- * bien les touchers — l'enfant aurait touché un bouton invisible.
- *
- * Tout tient dans une carte posée en bas de l'île, comme les bulles d'un
+ * Tout tient dans une carte posée en bas de l'île — à droite quand l'écran
+ * est couché, pour laisser voir ce dont on parle —, comme les bulles d'un
  * jeu vidéo : une phrase courte, un ou deux gros boutons. L'enfant ne lit
  * jamais un paragraphe pour savoir quoi faire.
  */
@@ -39,12 +36,14 @@ export const ETAPES_DU_GUIDE: Array<{ texte: string; cible: 'rien' | 'sable' | '
 
 function Carte({ children }: { children: React.ReactNode }) {
   return (
-    <div className="absolute inset-x-2 bottom-2 z-10 max-h-[calc(100%-1rem)] overflow-y-auto will-change-transform rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-3 shadow-[var(--shadow-card)] [animation:ile-monte_220ms_var(--ease-out-quint)]">
-      <style>{'@keyframes ile-monte{from{transform:translateY(24px);opacity:0}}'}</style>
+    <div className="ile-monte absolute inset-x-3 bottom-3 z-40 mx-auto max-h-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-[var(--radius-card)] bg-white-warm p-4 text-ink shadow-[var(--shadow-card)] landscape:left-auto landscape:mx-0 landscape:w-[min(25rem,52%)]">
       {children}
     </div>
   );
 }
+
+/** Les boutons restent en vue quand la carte défile : couché, un téléphone les cachait sous le pli. */
+const Actions = ({ children }: { children: React.ReactNode }) => <div className="sticky -bottom-4 -mx-4 -mb-4 flex gap-2 bg-white-warm px-4 pb-4 pt-3">{children}</div>;
 
 const Bouton = ({ principal, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { principal?: boolean }) => (
   <button
@@ -85,10 +84,10 @@ export function Guide({ etape, onSuivant, onPasser }: { etape: number; onSuivant
           <p className="text-kid-sm font-bold leading-snug">{e.texte}</p>
         </div>
       </div>
-      <div className="mt-3 flex gap-2">
+      <Actions>
         {derniere ? null : <Bouton onClick={onPasser}>Passer</Bouton>}
         {e.cible === 'sable' ? null : <Bouton principal onClick={onSuivant}>{derniere ? 'C’est parti !' : 'Suivant'}</Bouton>}
-      </div>
+      </Actions>
     </Carte>
   );
 }
@@ -107,9 +106,9 @@ export function jourDuCours(date: string | null): string | null {
 export function LeconAFinir({ lecon }: { lecon: LeconAGuider }) {
   const jour = jourDuCours(lecon.date);
   return (
-    <div className="mt-2 rounded-[var(--radius-tile)] border-2 border-gold bg-gold/15 p-2.5">
+    <div className="mt-2 rounded-[var(--radius-tile)] bg-sand p-3">
       {duMoisEnPriorite(lecon) ? (
-        <p className="inline-block rounded-full bg-clay px-2 py-0.5 text-kid-xs font-black text-white-warm">📅 Cours de novembre : à finir d’abord</p>
+        <p className="inline-block rounded-full bg-white-warm px-3 py-0.5 text-kid-xs font-black text-clay-dark">Cours de novembre : à finir d’abord</p>
       ) : null}
       <p className="mt-1 text-kid-sm font-black leading-snug">« {lecon.title} »</p>
       <p className="text-kid-xs font-bold text-ink-2">
@@ -119,7 +118,7 @@ export function LeconAFinir({ lecon }: { lecon: LeconAGuider }) {
       <ol className="mt-1.5 grid gap-0.5">
         {cheminDeValidation(lecon).map((e, i) => (
           <li key={i} className="flex gap-1.5 text-kid-xs font-bold leading-snug">
-            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-ink text-[0.7rem] font-black text-white-warm">{i + 1}</span>
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-kid-xs font-black text-white-warm">{i + 1}</span>
             <span>{e}</span>
           </li>
         ))}
@@ -166,7 +165,7 @@ export function DialoguePouvoir({
       <div className="flex items-start gap-3">
         <PortraitGuide />
         <div className="min-w-0">
-          <p className="text-kid-xs font-black" style={{ color: p.couleur }}>{'☆'.repeat(Math.max(1, rang))} {nom}</p>
+          <p className="text-kid-xs font-black" style={{ color: p.encre }}>{'☆'.repeat(Math.max(1, rang))} {nom}</p>
           <p className="text-kid-sm font-bold leading-snug">
             {par ? `Pour aller là, il faut d’abord ouvrir ${par.toLowerCase()}. ` : ''}
             Il te faut le pouvoir {nom}{' '}!{' '}
@@ -183,11 +182,11 @@ export function DialoguePouvoir({
           Ensuite : {ensuite.map((l) => `« ${l.title} »`).join(', ')}.
         </p>
       ) : null}
-      <div className="mt-3 flex gap-2">
+      <Actions>
         {precise ? (
           <>
             <Bouton onClick={onFermer}>Plus tard</Bouton>
-            <Bouton principal onClick={() => onOuvrir!(premiere!.id)}>Ouvrir ma leçon ▶</Bouton>
+            <Bouton principal onClick={() => onOuvrir!(premiere!.id)}>Ouvrir ma leçon</Bouton>
           </>
         ) : disponible ? (
           <>
@@ -197,7 +196,7 @@ export function DialoguePouvoir({
         ) : (
           <Bouton principal onClick={onFermer}>D’accord</Bouton>
         )}
-      </div>
+      </Actions>
     </Carte>
   );
 }
@@ -218,14 +217,14 @@ export function Fete({
   const p = POUVOIRS.find((x) => x.cle === pouvoir)!;
   return (
     <Carte>
-      <p className="text-center text-kid-xs font-black" style={{ color: p.couleur }}>{rang > 1 ? '★ Ton pouvoir grandit ★' : '★ Nouveau pouvoir ★'}</p>
+      <p className="text-center text-kid-xs font-black" style={{ color: p.encre }}>{rang > 1 ? '★ Ton pouvoir grandit ★' : '★ Nouveau pouvoir ★'}</p>
       <p className="text-center text-kid font-black">{nomAuRang(pouvoir, rang)}{' '}!</p>
       <p className="text-center text-kid-sm font-bold text-ink-2">
         {sortDeLaMer ? `Ton île grandit : ${zone.toLowerCase()} sort de la mer !` : `Ta leçon l’a gagné : ${zone.toLowerCase()} s’ouvre.`}
       </p>
-      <div className="mt-3 flex">
+      <Actions>
         <Bouton principal onClick={onVoir}>Allons voir !</Bouton>
-      </div>
+      </Actions>
     </Carte>
   );
 }
@@ -252,7 +251,8 @@ export function FichePersonnage({
   const objets = Object.values(equipement).filter(Boolean);
   const couleur = energie >= 60 ? '#22c55e' : energie >= 40 ? '#f59e0b' : '#ef4444';
   return (
-    <div className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-white-warm p-3 will-change-transform">
+    <div className="absolute inset-0 z-40 bg-ink/35 md:grid md:place-items-center md:p-6" role="dialog" aria-modal="true" aria-label="Mon personnage">
+    <div className="ile-monte flex h-full w-full flex-col overflow-y-auto bg-white-warm p-4 text-ink md:h-auto md:max-h-full md:max-w-lg md:rounded-[var(--radius-card)] md:shadow-[var(--shadow-card)]">
       <div className="flex items-center gap-3">
         <svg viewBox="-28 -62 56 68" className="h-28 w-24 shrink-0 rounded-[var(--radius-tile)] bg-sky" aria-hidden>
           <PersonnageIle apparence={apparence} equipement={equipement} energie={energie} />
@@ -260,7 +260,7 @@ export function FichePersonnage({
         <div className="min-w-0 flex-1">
           <p className="text-kid font-black">Mon personnage</p>
           {niveau ? <p className="text-kid-xs font-bold text-ink-2">{niveau}</p> : null}
-          <p className="mt-1 text-kid-xs font-black">⚡ Énergie {energie} %</p>
+          <p className="mt-1 text-kid-xs font-black">Énergie {energie} %</p>
           <div className="mt-1 h-3 overflow-hidden rounded-full bg-line">
             <div className="h-full rounded-full" style={{ width: `${energie}%`, background: couleur }} />
           </div>
@@ -276,7 +276,7 @@ export function FichePersonnage({
           return (
             <div key={p.cle} className="flex items-center justify-between gap-2 rounded-[var(--radius-tile)] border-2 px-3 py-1.5" style={{ borderColor: r ? p.couleur : 'var(--color-line)' }}>
               <div className="min-w-0">
-                <p className="text-kid-xs font-black" style={{ color: r ? p.couleur : undefined }}>{r ? '★'.repeat(r) : '☆'} {p.nom}</p>
+                <p className="text-kid-xs font-black" style={{ color: r ? p.encre : undefined }}>{r ? '★'.repeat(r) : '☆'} {p.nom}</p>
                 <p className="text-kid-xs font-bold leading-tight text-ink-2">{r ? 'Pour ' + p.fait : 'Avec : ' + p.matieres}</p>
               </div>
               <p className="shrink-0 text-right text-kid-xs font-bold leading-tight text-ink-2">
@@ -295,6 +295,7 @@ export function FichePersonnage({
         <Bouton onClick={onFermer}>Retour à l’île</Bouton>
         {onPage ? <Bouton principal onClick={onPage}>Ma page personnage</Bouton> : null}
       </div>
+    </div>
     </div>
   );
 }

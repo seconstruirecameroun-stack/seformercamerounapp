@@ -49,6 +49,18 @@ export const ELAN = 8.5;
 export const GRAVITE = 25;
 const DUREE_CHUTE = 0.9;
 const DUREE_TREBUCHE = 0.6;
+/**
+ * Le saut pardonne un doigt un peu trop tôt ou un peu trop tard, en secondes.
+ * Trop tôt : l'appel fait juste avant de retomber est gardé, et le saut part
+ * au sol. Trop tard : au bord d'un trou, on peut encore sauter un instant.
+ */
+export const APPEL_GARDE = 0.14;
+export const SURSIS_AU_BORD = 0.09;
+/**
+ * Après un échec, on repart assez loin de l'obstacle pour avoir le temps de
+ * le voir et de sauter. À 0,6 m d'un bloc, aucun saut ne pouvait le passer.
+ */
+const RECUL = 2.5;
 /** Le personnage s'arrête un peu avant la barrière. */
 const ARRET = 0.8;
 
@@ -184,6 +196,10 @@ export type Coureur = {
   aide: { x: number; n: number };
   /** Le temps de course, qui fait bouger les blocs qui patrouillent. */
   temps: number;
+  /** Le saut demandé en l'air, et le temps qu'il reste valable. */
+  appel: number;
+  /** Depuis combien de temps on court au-dessus d'un trou, sans être encore tombé. */
+  bord: number;
 };
 
 /** Après deux échecs sur le même obstacle, le troisième passe tout seul. */
@@ -196,12 +212,13 @@ function echec(c: Coureur, x: number): { aide: Coureur['aide']; aider: boolean }
 
 export const DEPART_AVENTURE: Coureur = {
   x: 0, y: 0, vy: 0, etat: 'court', attente: 0, porte: 0, ouvertes: 0, cauris: 0, pris: [],
-  reprise: 0, aide: { x: -1, n: 0 }, temps: 0,
+  reprise: 0, aide: { x: -1, n: 0 }, temps: 0, appel: 0, bord: 0,
 };
 
-/** Le saut ne part que du sol, et pas pendant une chute. */
+/** Le saut ne part que du sol, et pas pendant une chute. En l'air, l'appel est gardé un instant. */
 export function sauter(c: Coureur): Coureur {
-  if (c.etat !== 'court' || c.y > 0) return c;
+  if (c.etat !== 'court') return c;
+  if (c.y > 0) return { ...c, appel: APPEL_GARDE };
   return { ...c, vy: ELAN };
 }
 
@@ -228,12 +245,12 @@ export function avancer(c: Coureur, niveau: Niveau, dt: number): Coureur {
     y = 0;
     vy = 0;
   }
-  let suite: Coureur = { ...c, x, y, vy, temps };
+  let suite: Coureur = { ...c, x, y, vy, temps, appel: Math.max(0, c.appel - dt), bord: 0 };
 
   // La barrière suivante arrête la course : c'est l'heure de la question.
   const n = c.ouvertes + 1;
   if (n <= PORTES && x >= xDeLaPorte(n) - ARRET) {
-    return { ...suite, x: xDeLaPorte(n) - ARRET, y: 0, vy: 0, etat: 'porte', porte: n };
+    return { ...suite, x: xDeLaPorte(n) - ARRET, y: 0, vy: 0, etat: 'porte', porte: n, appel: 0 };
   }
   if (x >= niveau.fin) return { ...suite, x: niveau.fin, y: 0, vy: 0, etat: 'arrive' };
 
@@ -259,18 +276,24 @@ export function avancer(c: Coureur, niveau: Niveau, dt: number): Coureur {
     if (Math.abs(ox - x) < 0.35 && y < BLOCS[o.sorte].hauteur) {
       const { aide, aider } = echec(c, o.x);
       if (aider) return { ...suite, x: ox + 0.5, aide };
-      return { ...suite, x: ox - 0.6, y: 0, vy: 0, etat: 'trebuche', attente: DUREE_TREBUCHE, aide };
+      return { ...suite, x: ox - RECUL, y: 0, vy: 0, etat: 'trebuche', attente: DUREE_TREBUCHE, aide, appel: 0 };
     }
   }
 
   // Un trou sous les pieds : on tombe, puis on repart juste avant.
   const trou = y === 0 && suite.vy <= 0 ? trouSous(niveau, x) : null;
   if (trou) {
+    // Venu en courant, on a un court sursis pour sauter encore ; retombé dedans, non.
+    const bord = c.bord + dt;
+    if (c.y === 0 && bord < SURSIS_AU_BORD) return { ...suite, bord };
     const { aide, aider } = echec(c, trou.x);
     // L'aide : un pont de lianes, on passe le trou d'un coup.
     if (aider) return { ...suite, x: trou.x + trou.largeur + 0.1, aide };
-    return { ...suite, y: 0, vy: 0, etat: 'tombe', attente: DUREE_CHUTE, reprise: trou.x - 1.5, aide };
+    return { ...suite, y: 0, vy: 0, etat: 'tombe', attente: DUREE_CHUTE, reprise: trou.x - RECUL, aide, appel: 0 };
   }
+
+  // On retombe sur la terre ferme, et l'enfant avait déjà demandé le saut : il part.
+  if (c.y > 0 && y === 0 && suite.vy <= 0 && suite.appel > 0) return { ...suite, vy: ELAN, appel: 0 };
 
   return suite;
 }
@@ -380,12 +403,28 @@ export const QUESTIONS_A_TIRER = PORTES + COEURS;
  * Tant qu'une notion n'est pas comprise, l'aventure reste fermée.
  *
  * Rien n'est gardé à part : les fautes sont les réponses fausses données
- * pendant la dernière aventure (entre son départ et sa dernière mise à jour),
- * et la montée se lit dans les réponses données depuis — ici ou dans les
+ * pendant la dernière aventure (les premières depuis son départ, autant
+ * qu'elle a compté de justes et de fautes), et la montée se lit dans les réponses données depuis — ici ou dans les
  * leçons. Le même compte se retrouve donc sur tous les téléphones.
  */
 
 export type ReponseDatee = { item_id: string; correct: boolean; created_at: string };
+
+/**
+ * Sépare les réponses de la dernière aventure de celles données depuis.
+ *
+ * On COMPTE, on ne compare pas d'heures : l'aventure sait combien de réponses
+ * elle a reçues. L'heure du téléphone peut être fausse ; en avance, elle
+ * faisait prendre les marches montées pour des réponses de l'aventure, et
+ * l'enfant restait bloqué. `depuisLeDepart` est dans l'ordre du serveur.
+ */
+export function partagerReponses(
+  depuisLeDepart: ReponseDatee[],
+  partie: { justes: number; fautes: number },
+): { pendant: ReponseDatee[]; apres: ReponseDatee[] } {
+  const n = partie.justes + partie.fautes;
+  return { pendant: depuisLeDepart.slice(0, n), apres: depuisLeDepart.slice(n) };
+}
 
 export type InfoQuestion = { notion: string; niveau: number; lecon: string };
 

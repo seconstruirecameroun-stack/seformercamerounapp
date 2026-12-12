@@ -40,9 +40,8 @@ export default function MesVideos({
   if (videos.length === 0) return null;
 
   return (
-    <section className="mt-3 rounded-[var(--radius-card)] border-2 border-line bg-white-warm p-3">
-      <p className="text-kid-xs font-black tracking-wide text-clay-dark">📺 MES VIDÉOS</p>
-      <p className="text-kid-xs font-bold text-ink-2">
+    <section>
+      <p className="text-kid-sm font-medium leading-snug text-ink-2">
         {peutRegarder
           ? 'Elles se regardent avec ton ticket. Quand il est fini, la vidéo s’arrête.'
           : 'Gagne un ticket en travaillant tes leçons pour regarder une vidéo.'}
@@ -61,7 +60,7 @@ export default function MesVideos({
             >
               <img src={vignetteDe(v.id)} alt="" width={320} height={180} loading="lazy" className="aspect-video w-full object-cover" />
               <span className="block px-2 pt-1 text-kid-xs leading-tight font-bold">{v.titre}</span>
-              <span className="block px-2 pb-1 text-[11px] font-bold text-ink-2 tabular-nums">⏱ {v.duree}</span>
+              <span className="block px-2 pb-1 text-kid-xs font-medium text-ink-2 tabular-nums">{v.duree}</span>
             </button>
           </li>
         ))}

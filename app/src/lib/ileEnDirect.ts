@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import type { Position } from './ile';
 
@@ -18,11 +18,11 @@ export type EnDirect = { pos: Position; marche: boolean };
 
 type Pas = { childId: string; pos: Position; marche: boolean };
 
-export function useIleEnDirect(parentId: string | null, childId: string | undefined, pos: Position, marche: boolean): Map<string, EnDirect> {
+export function useIleEnDirect(parentId: string | null, childId: string | undefined, depart: Position) {
   const [autres, setAutres] = useState<Map<string, EnDirect>>(() => new Map());
   const canal = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const moi = useRef<Pas | null>(null);
-  moi.current = childId ? { childId, pos, marche } : null;
+  if (childId && moi.current?.childId !== childId) moi.current = { childId, pos: depart, marche: false };
 
   useEffect(() => {
     if (!parentId || !childId) return;
@@ -62,10 +62,16 @@ export function useIleEnDirect(parentId: string | null, childId: string | undefi
     };
   }, [parentId, childId]);
 
-  // Chaque pas part tout de suite.
-  useEffect(() => {
-    if (canal.current && childId) void canal.current.send({ type: 'broadcast', event: 'pas', payload: { childId, pos, marche } });
-  }, [childId, pos.x, pos.y, marche]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Chaque pas part tout de suite. Il ne passe pas par l'état de la page :
+  // marcher ne doit rien redessiner d'autre que le personnage.
+  const bouger = useCallback(
+    (pos: Position, marche: boolean) => {
+      if (!childId) return;
+      moi.current = { childId, pos, marche };
+      if (canal.current) void canal.current.send({ type: 'broadcast', event: 'pas', payload: moi.current });
+    },
+    [childId],
+  );
 
-  return autres;
+  return { autres, bouger };
 }

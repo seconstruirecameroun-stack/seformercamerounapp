@@ -1,4 +1,4 @@
-import { defiDesFreres, ilotsDuMois, paroleDHabitant, paroleDuFrere, tresorsGagnes } from './archipel';
+import { defiDesFreres, fetesAMontrer, ilotsDuMois, paroleDHabitant, paroleDuFrere, texteDuDefi, tresorsGagnes } from './archipel';
 
 let fautes = 0;
 const ok = (nom: string, v: boolean) => {
@@ -36,7 +36,26 @@ ok('l’habitant d’un îlot complet offre son trésor', paroleDHabitant(ilots.
 const d = defiDesFreres(7, 4);
 ok('le défi additionne', d.ensemble === 11 && d.paliers === 2 && d.prochainPalier === 15 && d.manque === 4);
 ok('les trésors : îlots complets + paliers', tresorsGagnes(ilots, d.paliers).map((t) => t.emoji).join('') === '🗿🎆🌳');
-ok('le frère parle du défi', paroleDuFrere('KLEIN', 4, 9, d).includes('Encore 4'));
+ok('le frère parle du défi', paroleDuFrere('KLEIN', 4, 9, d).includes('encore 4'));
+
+// Le message ne tourne plus en rond : après un palier, il compte les fêtes gagnées.
+const avant = texteDuDefi(defiDesFreres(2, 1));
+ok('avant la première fête : la promesse', avant.startsWith('Encore 2 lanternes') && avant.includes('la fête sur vos deux îles'));
+const pile = texteDuDefi(defiDesFreres(10, 20, 60));
+ok('pile sur un palier : les fêtes gagnées et la suivante', pile.includes('Déjà 6 fêtes gagnées') && pile.includes('Prochaine fête à 35 lanternes : encore 5'));
+ok('le frère dit « nos » îles', texteDuDefi(defiDesFreres(1, 1), 'on').includes('nos deux îles'));
+const presque = defiDesFreres(10, 20, 33);
+ok('plus assez de lanternes pour une fête : on ne la promet pas', presque.fini && texteDuDefi(presque).includes('Il reste 3 lanternes') && !texteDuDefi(presque).includes('Prochaine fête'));
+const tout = defiDesFreres(13, 20, 33);
+ok('tout est allumé : bravo', tout.fini && texteDuDefi(tout).includes('Toutes les lanternes de novembre sont allumées'));
+ok('sans total connu, le défi reste ouvert', !defiDesFreres(10, 20).fini);
+
+// La fête se montre une fois par palier.
+ok('jamais vue : toutes les fêtes gagnées se montrent', fetesAMontrer(6, undefined, '2026-11').join() === '1,2,3,4,5,6');
+ok('déjà vues : rien', fetesAMontrer(6, { mois: '2026-11', n: 6 }, '2026-11').length === 0);
+ok('une nouvelle : elle seule', fetesAMontrer(7, { mois: '2026-11', n: 6 }, '2026-11').join() === '7');
+ok('une lanterne éteinte puis rallumée ne refait pas la fête', fetesAMontrer(5, { mois: '2026-11', n: 6 }, '2026-11').length === 0);
+ok('un autre mois repart de zéro', fetesAMontrer(1, { mois: '2026-11', n: 6 }, '2026-12').join() === '1');
 
 console.log(fautes ? `\n${fautes} faute(s).` : '\nArchipel : tout est juste.');
 if (fautes) throw new Error(`${fautes} faute(s)`);

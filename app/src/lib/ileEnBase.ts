@@ -7,13 +7,16 @@ import { ileGardeeValide, type IleGardee } from './ile';
  * sont reparties de rien : cela ne doit plus arriver.
  *
  * Une base injoignable, ou une table pas encore créée, ne casse rien : la
- * copie du navigateur continue de servir, et l'île se renvoie à la
- * prochaine écriture.
+ * copie du navigateur continue de servir. Mais rien ne s'écrit en base tant
+ * qu'elle n'a pas été lue : une lecture manquée remplaçait l'île gardée par
+ * une île vide.
  */
 
+/** L'île en base ; null si l'enfant n'en a pas encore. Une lecture manquée lève l'erreur : ce n'est pas la même chose. */
 export async function lireIleEnBase(childId: string): Promise<IleGardee | null> {
   const { data, error } = await supabase.from('iles').select('etat').eq('child_id', childId).maybeSingle();
-  if (error || !data) return null;
+  if (error) throw error;
+  if (!data) return null;
   return ileGardeeValide((data as { etat: unknown }).etat);
 }
 
@@ -40,5 +43,19 @@ export function fusionner(base: IleGardee | null, locale: IleGardee | null, jour
     g.cases.join('').replace(/[^HFo]/g, '').length * 10 + (g.decorations?.length ?? 0) * 5 + (g.cristauxBonus ?? 0);
   const garde = poids(locale) > poids(base) ? locale : base;
   const joue = (g: IleGardee) => (g.jour === jour ? g.secondesJouees : 0);
-  return { ...garde, jour, secondesJouees: Math.max(joue(base), joue(locale)), guideVu: base.guideVu || locale.guideVu };
+  return {
+    ...garde,
+    jour,
+    secondesJouees: Math.max(joue(base), joue(locale)),
+    guideVu: base.guideVu || locale.guideVu,
+    paliersVus: fetesVues(base.paliersVus, locale.paliersVus),
+  };
+}
+
+/** Une fête vue sur un téléphone ne se rejoue pas sur l'autre : du même mois, on garde la plus avancée. */
+function fetesVues(a: IleGardee['paliersVus'], b: IleGardee['paliersVus']): IleGardee['paliersVus'] {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.mois !== b.mois) return a.mois > b.mois ? a : b;
+  return a.n >= b.n ? a : b;
 }

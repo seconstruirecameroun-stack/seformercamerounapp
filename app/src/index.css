@@ -875,3 +875,185 @@ body {
     animation: none;
   }
 }
+
+/* ───────────────── La grande aventure ─────────────────
+   Ce qui bouge sur place, dans la course. Le reste est déplacé par le jeu. */
+@keyframes apparait {
+  from {
+    opacity: 0;
+  }
+}
+.apparait {
+  animation: apparait 600ms ease-out;
+}
+
+/* Le nom du monde où l'on entre : il se lit, puis il s'en va. */
+@keyframes annonce {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  12%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.annonce {
+  animation: annonce 2200ms var(--ease-out-quint) both;
+}
+
+@keyframes ondule {
+  50% {
+    transform: scaleY(1.25) translateX(-1px);
+  }
+}
+.bete-ondule {
+  animation: ondule 420ms ease-in-out infinite;
+}
+@keyframes trotte {
+  50% {
+    transform: translateX(-2.5px);
+  }
+}
+.bete-trotte {
+  animation: trotte 220ms ease-in-out infinite;
+}
+@keyframes roule {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+.bete-roule {
+  transform-origin: 0 -14.4px;
+  animation: roule 1500ms linear infinite;
+}
+@keyframes flotte {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.cauri-flotte {
+  animation: flotte 1200ms ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .apparait,
+  .bete-ondule,
+  .bete-trotte,
+  .bete-roule,
+  .cauri-flotte {
+    animation: none;
+  }
+}
+
+/* Pendant l'aventure, la scène garde un tiers de l'écran : l'énoncé baisse
+   d'un cran pour que les réponses tiennent sans défiler. */
+@media (max-width: 639px), (max-height: 500px) {
+  .question-aventure h2 {
+    font-size: var(--text-kid-lg);
+    line-height: 1.25;
+  }
+  .question-aventure .tuile {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  .question-aventure .tuile.flex {
+    min-height: 54px;
+  }
+  .question-aventure .grid {
+    gap: 0.5rem;
+  }
+  .question-aventure h2 + .mt-5,
+  .question-aventure h2 + .mt-6,
+  .question-aventure div + .mt-5,
+  .question-aventure div + .mt-6 {
+    margin-top: 1rem;
+  }
+}
+
+/* ───────────────── L'île ─────────────────
+   Tout ce qui bouge sans fin est une couche entière que la carte graphique
+   déplace ou pâlit : rien n'est repeint. */
+@keyframes ile-emerge {
+  from {
+    transform: translateY(22px);
+    opacity: 0;
+  }
+}
+@keyframes ile-vagues {
+  to {
+    transform: translate3d(48px, 10px, 0);
+  }
+}
+.ile-vagues {
+  animation: ile-vagues 7s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes ile-reflet {
+  50% {
+    opacity: 0.25;
+  }
+}
+.ile-reflet {
+  animation: ile-reflet 3.2s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes ile-derive {
+  to {
+    transform: translate3d(9px, -3px, 0);
+  }
+}
+.ile-derive {
+  animation: ile-derive 5s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes ile-fleche {
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+}
+.ile-fleche {
+  animation: ile-fleche 900ms ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes ile-monte {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes bouchon-flotte {
+  50% {
+    transform: translateY(5px);
+  }
+}
+.bouchon-flotte {
+  animation: bouchon-flotte 1400ms ease-in-out infinite;
+}
+@keyframes bouchon-plonge {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(24px);
+  }
+}
+.bouchon-plonge {
+  animation: bouchon-plonge 150ms ease-in-out infinite alternate;
+}
+/* Sans « both » : une fois posé, le tiroir ne retient pas les fenêtres qui s'ouvrent dedans. */
+.ile-monte {
+  animation: ile-monte 220ms var(--ease-out-quint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ile-vagues,
+  .ile-reflet,
+  .ile-derive,
+  .ile-fleche,
+  .ile-monte {
+    animation: none;
+  }
+}

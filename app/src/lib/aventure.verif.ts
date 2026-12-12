@@ -16,6 +16,8 @@ import {
   melanger,
   mondeDe,
   ouvrir,
+  partagerReponses,
+  BLOCS,
   repondre,
   sauter,
   xDeLaPorte,
@@ -91,6 +93,56 @@ function courir(c: Coureur, niveau: Niveau, secondes: number, pilote?: (c: Coure
   let a = DEPART_AVENTURE;
   for (let i = 0; i < 1200 && a.x < 8; i++) a = avancer(a, trou, DT);
   ok('au troisième échec, le pont de lianes fait passer', a.x >= 8 && a.aide.n === 3);
+}
+
+// Le saut pardonne un peu.
+{
+  // Un doigt posé juste avant de retomber : le saut part au sol.
+  const rebond = (avantLeSol: number) => {
+    let c = sauter(DEPART_AVENTURE);
+    let demande = false;
+    for (let t = 0; t < 0.9; t += DT) {
+      if (!demande && t >= 0.68 - avantLeSol) {
+        c = sauter(c);
+        demande = true;
+      }
+      c = avancer(c, plat, DT);
+    }
+    return c.y > 0.5;
+  };
+  ok('un appel juste avant de retomber fait sauter', rebond(0.08));
+  ok('un appel fait bien trop tôt est oublié', !rebond(0.4));
+
+  // Un doigt posé juste après le bord : le saut part encore.
+  const trou: Niveau = { obstacles: [{ genre: 'trou', x: 6, largeur: 2.3, sorte: 'eau' }], fin: 5000 };
+  let demande = false;
+  const tard = courir(DEPART_AVENTURE, trou, 2.2, (k) => {
+    if (demande || k.x < 6.3) return k;
+    demande = true;
+    return sauter(k);
+  });
+  ok('au bord du trou, on peut encore sauter', tard.x > 8.3 && tard.aide.n === 0);
+
+  // Le plus petit trou du jeu, à la plus grande vitesse, ne se passe pas sans sauter.
+  for (const [ouvertes, depart] of [[0, 0], [20, xDeLaPorte(20) + 1]]) {
+    const petit: Niveau = { obstacles: [{ genre: 'trou', x: depart + 6, largeur: 1.4, sorte: 'eau' }], fin: 5000 };
+    let c: Coureur = { ...DEPART_AVENTURE, x: depart, ouvertes };
+    for (let i = 0; i < 150 && c.etat !== 'tombe'; i++) c = avancer(c, petit, DT);
+    ok('sans sauter, le plus petit trou fait tomber', c.etat === 'tombe');
+  }
+
+  // Après un échec, chaque bloc se passe d'un seul saut, dans tous les mondes.
+  for (const sorte of Object.keys(BLOCS) as Array<keyof typeof BLOCS>)
+    for (const [ouvertes, depart] of [[0, 0], [10, xDeLaPorte(10) + 1], [20, xDeLaPorte(20) + 1]]) {
+      const n: Niveau = { obstacles: [{ genre: 'bloc', x: depart + 8, sorte }], fin: 5000 };
+      let c: Coureur = { ...DEPART_AVENTURE, x: depart, ouvertes };
+      for (let i = 0; i < 300 && c.etat !== 'trebuche'; i++) c = avancer(c, n, DT);
+      c = courir(c, n, 2.5, (k) => {
+        const loin = xDuBloc({ x: depart + 8, sorte }, k.temps) - k.x;
+        return loin > 0 && loin < 1.5 ? sauter(k) : k;
+      });
+      ok(`après un échec, on peut sauter : ${sorte}, monde ${mondeDe(depart)}`, c.x > depart + 9 && c.aide.n === 1);
+    }
 }
 
 // Les cauris.
@@ -208,6 +260,12 @@ ok('le mélange garde tout', melanger([1, 2, 3, 4, 5], 7).sort().join() === '1,2
   ok('une faute fait redescendre d’une marche', notionsARefaire(pendant, chute, info, marches)[0].marche === 1);
   ok('une question trop facile ne fait pas monter', notionsARefaire(pendant, [r('m1-1', true), r('m1-1', true)], info, marches)[0].marche === 1);
   ok('les réponses d’une autre notion ne comptent pas', notionsARefaire(pendant, [r('n1-1', true), r('n1-2', true)], info, marches)[1].marche === 0);
+  // Le partage se fait au nombre de réponses, jamais à l'heure.
+  const toutes = [...pendant, ...montee];
+  const partage = partagerReponses(toutes, { justes: 1, fautes: 4 });
+  ok('le partage compte les réponses de l’aventure', partage.pendant.length === 5 && partage.apres.length === 4);
+  ok('les marches montées après l’aventure comptent', notionsARefaire(partage.pendant, partage.apres, info, marches)[0].comprise);
+  ok('une aventure encore sans réponse', partagerReponses([], { justes: 0, fautes: 0 }).pendant.length === 0);
   const puisFaute = [...montee, r('m1-4', false)];
   ok('une notion comprise le reste', notionsARefaire(pendant, puisFaute, info, marches)[0].comprise);
   const items = [{ id: 'a', level: 1 }, { id: 'b', level: 1 }, { id: 'c', level: 2 }];

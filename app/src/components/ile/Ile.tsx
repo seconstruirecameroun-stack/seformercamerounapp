@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { jouerSon } from '../../lib/sons';
 import {
   DEPART,
@@ -31,16 +31,24 @@ import {
   type Zone,
 } from '../../lib/ile';
 import type { Apparence } from '../avatar/apparence';
+import { useTaille } from '../aventure/Decors';
 import { DialoguePouvoir, ETAPES_DU_GUIDE, FichePersonnage, Fete, Guide } from './DialoguesIle';
+import { Icone } from './Dessins';
 import PersonnageIle, { type Equipement } from './PersonnageIle';
+import { Brouillard, CURIOSITES, Devant, MONDE, Objets, Reflets, Sol, caseSous, ecran, type Emergee, type Pose } from './Terrain';
 
 /**
- * L'île, jouable : vue de trois quarts, dessinée en SVG, sans une image.
+ * L'île, jouable : vue de trois quarts, en plein écran, sans une image.
  *
  * L'enfant touche une case ; son personnage y marche, case par case, puis
  * fait ce que la case permet — bâtir, planter, parler, ouvrir. Une case
  * fermée ne le laisse jamais sans réponse : elle dit quel pouvoir il faut,
- * et quelle leçon le donne.
+ * et quelle leçon le donne. Il fait glisser l'île du doigt pour regarder
+ * plus loin, et la carte montre toutes les terres d'un coup.
+ *
+ * Le composant remplit la place que son parent lui donne. `marges` dit ce
+ * que les barres du parent couvrent : le personnage reste au milieu de ce
+ * qui se voit vraiment.
  *
  * Le composant ne sait rien du travail : il reçoit les leçons validées,
  * les cristaux, le personnage et le temps qui reste, et rend ce que
@@ -48,22 +56,30 @@ import PersonnageIle, { type Equipement } from './PersonnageIle';
  * aller : il le demande à `onAllerAuCours`, qui ouvre les leçons.
  */
 
-const W = 56; // largeur d'une case
-const H = 28; // hauteur d'une case
-const E = 9; // épaisseur du sol
+/** Le temps d'un pas. Le glissement dure un peu plus : d'une case à l'autre, il ne s'arrête pas. */
+const PAS = 220;
+const GLISSE = `transform ${PAS + 30}ms linear`;
 
-const ecran = (p: Position) => ({ x: (p.x - p.y) * (W / 2), y: (p.x + p.y) * (H / 2) });
-
-const losange = (cx: number, cy: number) =>
-  `${cx},${cy - H / 2} ${cx + W / 2},${cy} ${cx},${cy + H / 2} ${cx - W / 2},${cy}`;
-
-const SOL: Record<string, string> = {
-  '~': '#8fd0ec', '.': '#f3dfae', g: '#a9d98b', t: '#a9d98b', m: '#c9cfb8', h: '#bfe0a0',
-  H: '#bfe0a0', F: '#b9d57a', P: '#a9d98b', T: '#d9cfe6', c: '#c9cfb8', o: '#c9cfb8',
-  r: '#8fd0ec', f: '#a9d98b', p: '#d9cfe6',
+/** Le nom court de chaque terre, pour la carte : les noms entiers se chevauchaient. */
+const NOM_COURT: Record<Exclude<Zone, 'plage'>, string> = {
+  village: 'Village', foret: 'Forêt', temple: 'Temple', sommet: 'Sommet', port: 'Port', riziere: 'Rizières', bibliotheque: 'Livres', grotte: 'Grotte',
+  phare: 'Phare', marche: 'Marché', plantation: 'Cacao', cascade: 'Cascade', savane: 'Savane', volcan: 'Mont Cameroun',
 };
 
-const BOIS = ['#9a6b3f', '#b07a45', '#9ca3af', '#f5b335'];
+/** Le milieu de chaque terre, pour y poser son nom sur la carte. */
+const TERRES: Array<{ z: Exclude<Zone, 'plage'>; x: number; y: number }> = (() => {
+  const m = new Map<Zone, { x: number; y: number; n: number }>();
+  for (let y = 0; y < TAILLE; y++)
+    for (let x = 0; x < TAILLE; x++) {
+      const t = m.get(zoneDe({ x, y })) ?? { x: 0, y: 0, n: 0 };
+      m.set(zoneDe({ x, y }), { x: t.x + x, y: t.y + y, n: t.n + 1 });
+    }
+  return [...m].filter(([z]) => z !== 'plage').map(([z, t]) => {
+    // Le sommet et le temple se touchent : on écarte le premier vers la droite.
+    const d = z === 'sommet' ? 1 : 0;
+    return { z: z as Exclude<Zone, 'plage'>, x: t.x / t.n + d, y: t.y / t.n - d };
+  });
+})();
 
 export type Props = {
   cases: Cases;
@@ -96,10 +112,15 @@ export type Props = {
   onRangsVus?: (r: Rangs) => void;
   onPagePersonnage?: () => void;
   /** Les trésors de l'archipel posés sur l'île. */
-  decorations?: Array<{ x: number; y: number; emoji: string }>;
+  decorations?: Pose[];
   /** Un trésor choisi, à poser : le prochain toucher le pose, au lieu de marcher. */
   placement?: { emoji: string; nom: string } | null;
   onPlacer?: (p: Position) => void;
+  onAnnulerPlacement?: () => void;
+  /** Vrai quand un panneau ou une fête cache l'île : ce qu'elle dit attend d'être vu. */
+  couverte?: boolean;
+  /** Ce que les barres du parent couvrent, en pixels. */
+  marges?: { haut: number; bas: number; droite: number };
   /** Le frère ou la sœur en visite : son personnage, et ce qu'il dit. */
   /** La part (en pour cent) des lanternes de novembre allumées : elle ouvre les terres de novembre. */
   lanternes?: number;
@@ -127,16 +148,25 @@ type Dialogue =
 
 export default function Ile(props: Props) {
   const { cases, validees, cristaux, apparence, equipement, energie, sommeil, peutJouer, guideVu, onChange } = props;
-  const rangs = { ...rangsDe(validees), novembre: props.lanternes ?? 0 };
+  const { batisseur, parole: paroleV, mainVerte, explorateur } = validees;
+  const part = props.lanternes ?? 0;
+  // Le même objet tant que rien n'a été gagné : les couches du terrain ne se redessinent pas.
+  const rangs: Rangs = useMemo(
+    () => ({ ...rangsDe({ batisseur, parole: paroleV, mainVerte, explorateur }), novembre: part }),
+    [batisseur, paroleV, mainVerte, explorateur, part],
+  );
   const [pos, setPos] = useState<Position>(DEPART);
   const [route, setRoute] = useState<Position[]>([]);
-  const [message, setMessage] = useState(() => accueil(rangs));
+  const [message, setMessage] = useState<string | null>(() => accueil(rangs));
   const [effet, setEffet] = useState<{ p: Position; n: number } | null>(null);
   const [ensemble, setEnsemble] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [fiche, setFiche] = useState(false);
   // La terre qui vient de sortir de la mer : elle monte, une fois.
-  const [emergee, setEmergee] = useState<{ zone: Zone; n: number } | null>(null);
+  const [emergee, setEmergee] = useState<Emergee>(null);
+  // Ce que la caméra regarde quand l'enfant a fait glisser l'île ; null : elle suit le personnage.
+  const [regard, setRegard] = useState<{ x: number; y: number } | null>(null);
+  const [versLaGauche, setVersLaGauche] = useState(false);
   const [etape, setEtape] = useState<number | null>(guideVu ? null : 0);
   const viseRef = useRef<Position | null>(null);
   const parole = useRef(0);
@@ -145,6 +175,14 @@ export default function Ile(props: Props) {
     if (!guideVu && etape === null) setEtape(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guideVu]);
+
+  // Le message s'efface quand il a eu le temps d'être lu : l'île reprend toute la place.
+  const messageVisible = !props.couverte && !dialogue && !fiche && etape === null && !ensemble && !props.placement;
+  useEffect(() => {
+    if (!message || !messageVisible) return;
+    const t = setTimeout(() => setMessage(null), Math.max(6000, message.length * 95));
+    return () => clearTimeout(t);
+  }, [message, messageVisible]);
 
   const finirGuide = () => {
     setEtape(null);
@@ -169,9 +207,11 @@ export default function Ile(props: Props) {
       return;
     }
     const t = setTimeout(() => {
+      const dx = ecran(route[0]).x - ecran(pos).x;
+      if (dx) setVersLaGauche(dx < 0);
       setPos(route[0]);
       setRoute(route.slice(1));
-    }, 210);
+    }, PAS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
@@ -204,7 +244,8 @@ export default function Ile(props: Props) {
     if (neuve) {
       setEffet({ p: ENTREES[neuve], n: Date.now() });
       setEmergee({ zone: neuve, n: Date.now() });
-      setMessage(`🏮 Tes lanternes de novembre ont réveillé ${ZONES[neuve].nom.toLowerCase()} ! Elle sort de la mer. Va voir.`);
+      setRegard(ecran(ENTREES[neuve]));
+      setMessage(`Tes lanternes de novembre ont réveillé ${ZONES[neuve].nom.toLowerCase()} ! Elle sort de la mer. Va voir.`);
       jouerSon('fete');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,7 +254,7 @@ export default function Ile(props: Props) {
   function agir(p: Position) {
     const a = actionSur(cases, rangs, p);
     if (a.type === 'marcher') return;
-    if (a.type === 'bloque' || a.type === 'rien') return setMessage(a.message);
+    if (a.type === 'bloque' || a.type === 'rien') return setMessage(CURIOSITES[p.x + '-' + p.y]?.message ?? a.message);
     if (a.type === 'parler') {
       setMessage('« ' + PAROLES_D_HABITANTS[parole.current++ % PAROLES_D_HABITANTS.length] + ' »');
       return jouerSon('etape');
@@ -231,7 +272,7 @@ export default function Ile(props: Props) {
     jouerSon(a.type === 'ouvrir' ? 'coffre' : 'piece');
   }
 
-  function toucher(p: Position) {
+  function toucher(p: Position, enPassant = false) {
     if (!peutJouer || dialogue || fiche) return;
     if (props.placement && props.onPlacer) {
       props.onPlacer(p);
@@ -244,7 +285,7 @@ export default function Ile(props: Props) {
       return setDialogue({ type: 'pouvoir', pouvoir: manque.pouvoir, rang: manque.rang, ou: p });
     }
     const a = actionSur(cases, rangs, p);
-    if (a.type === 'rien' && cases[p.y][p.x] !== 'P') return setMessage(a.message);
+    if (a.type === 'rien' && cases[p.y][p.x] !== 'P') return setMessage(CURIOSITES[p.x + '-' + p.y]?.message ?? a.message);
     const r = chemin(cases, rangs, pos, p);
     if (!r) {
       // La case est ouverte, mais une zone fermée barre la route : on le dit, et quoi faire.
@@ -255,52 +296,12 @@ export default function Ile(props: Props) {
       if (!o.pouvoir) return setMessage(`${ZONES[o.zone].nom} barre la route. ${ZONES[o.zone].indice}`);
       return setDialogue({ type: 'pouvoir', pouvoir: o.pouvoir, rang: o.rang, ou: ENTREES[o.zone], par: ZONES[o.zone].nom });
     }
-    viseRef.current = a.type === 'marcher' ? null : p;
+    viseRef.current = a.type === 'marcher' || (enPassant && a.type === 'planter') ? null : p;
     setRoute(r);
+    setRegard(null);
     if (a.type === 'marcher') setMessage(ZONES[zoneDe(p)].nom);
     if (etape === 0) setEtape(1);
   }
-
-  const ordre: Position[] = [];
-  for (let s = 0; s < TAILLE * 2; s++)
-    for (let x = 0; x < TAILLE; x++) {
-      const y = s - x;
-      if (y >= 0 && y < TAILLE) ordre.push({ x, y });
-    }
-
-  // Une terre qui vient d'émerger monte de la mer, case après case.
-  const monte = (p: Position) =>
-    emergee && zoneDe(p) === emergee.zone ? { animation: `ile-emerge 900ms var(--ease-out-quint) ${(p.x + p.y) * 35}ms both` } : undefined;
-
-  const objet = (p: Position) => {
-    const c = cases[p.y][p.x];
-    const { x, y } = ecran(p);
-    if (sousLaMer(rangs, p)) return null;
-    return (
-      <g key={'o' + p.x + '-' + p.y + (emergee && zoneDe(p) === emergee.zone ? '-' + emergee.n : '')} style={monte(p)}>
-        {c === 'L' ? <Bibliotheque x={x} y={y} /> : null}
-        {c === 'A' ? <Phare x={x} y={y} /> : null}
-        {c === 'B' ? <Bateau x={x} y={y} /> : null}
-        {c === 'K' ? <Cristaux x={x} y={y} /> : null}
-        {c === 't' ? <Arbre x={x} y={y} /> : null}
-        {c === 'm' ? <Rocher x={x} y={y} /> : null}
-        {c === 'H' ? <Maison x={x} y={y} rang={rangs.batisseur} /> : null}
-        {c === 'F' ? <Champ x={x} y={y} sommeil={sommeil} /> : null}
-        {c === 'P' ? <Habitant x={x} y={y} /> : null}
-        {c === 'T' ? <Temple x={x} y={y} /> : null}
-        {c === 'c' || c === 'o' ? <Coffre x={x} y={y} ouvert={c === 'o'} /> : null}
-        {c === 'p' ? <Porte x={x} y={y} ouverte={zoneOuverte('temple', rangs)} /> : null}
-        {(props.decorations ?? [])
-          .filter((d) => d.x === p.x && d.y === p.y)
-          .map((d) => (
-            <text key={d.emoji} x={x} y={y + 2} fontSize={30} textAnchor="middle">
-              {d.emoji}
-            </text>
-          ))}
-        {effet && effet.p.x === p.x && effet.p.y === p.y ? <Etincelles key={effet.n} x={x} y={y} /> : null}
-      </g>
-    );
-  };
 
   // Ce que la flèche montre : l'étape du guide, sinon la prochaine chose à faire.
   const cibleGuide = etape === null ? null : ETAPES_DU_GUIDE[etape].cible;
@@ -315,7 +316,7 @@ export default function Ile(props: Props) {
             ? pos
             : cibleGuide === 'ticket'
               ? null
-              : route.length
+              : route.length || props.placement
                 ? null
                 : prochaineCible(cases, rangs, cristaux);
 
@@ -323,214 +324,451 @@ export default function Ile(props: Props) {
   const focus =
     dialogue?.type === 'fete' ? ENTREES[dialogue.zone] : dialogue?.type === 'pouvoir' ? dialogue.ou : cibleGuide === 'riviere' ? ENTREES.village : null;
 
-  const filtre = sommeil === 'eveillee' ? undefined : sommeil === 'somnolente' ? 'saturate(0.55)' : 'saturate(0.2) brightness(0.85)';
-  const a = ecran(pos);
-  // Ce qu'on montre se place en haut du cadre : la bulle occupe le bas.
-  const cam = camera(focus ? { x: ecran(focus).x, y: ecran(focus).y + 70 } : a, ensemble && !focus);
-  const fl = fleche ? ecran(fleche) : null;
+  const { ref, l, h } = useTaille<HTMLDivElement>();
+  const marges = props.marges ?? { haut: 8, bas: 8, droite: 0 };
+  const paysage = l > h;
+  const carte = ensemble && !focus;
+  const zProche = Math.min(2.1, Math.max(1.4, Math.min(l, h) / 250));
+  // Sur un téléphone, l'île entière est trop petite pour y écrire des noms : la liste des terres l'accompagne.
+  const liste = carte && (l < 768 || h < 500);
+  const listeL = liste && paysage ? Math.min(330, l * 0.4) : 0;
+  const listeH = liste && !paysage ? Math.min(400, h * 0.44) : 0;
+  const zCarte = Math.max(0.28, Math.min((l - marges.droite - listeL - 12) / 1150, (h - marges.haut - marges.bas - listeH - 12) / 640));
+  const z = carte ? zCarte : zProche;
+  const moi = ecran(pos);
+  // Le point de l'écran où se place ce qu'on regarde : pendant un dialogue, à côté de la carte qui parle.
+  const parleIci = Boolean(dialogue || etape !== null);
+  const centre = {
+    x: paysage && parleIci ? (l - Math.min(416, l * 0.55)) / 2 : (l - marges.droite - listeL) / 2,
+    y: !paysage && parleIci ? marges.haut + (h - marges.haut) * 0.27 : (marges.haut + h - marges.bas - listeH) / 2,
+  };
+  const demi = { x: l / 2 / z, y: h / 2 / z };
+  const borner = (c: { x: number; y: number }) => ({ x: Math.max(-540, Math.min(540, c.x)), y: Math.max(10, Math.min(540, c.y)) });
+  // Au bord de l'île, la caméra penche vers l'intérieur : on voit de la terre plutôt que de la mer vide.
+  const penche = (v: number, milieu: number, max: number) => v + Math.max(-max, Math.min(max, (milieu - v) * 0.28));
+  const suivie = { x: penche(moi.x, 0, demi.x * 0.45), y: penche(moi.y - 18, 262, demi.y * 0.35) };
+  const vue = focus ? ecran(focus) : carte ? { x: 0, y: 258 } : regard ?? suivie;
+  const cam = { x: Math.round(centre.x - (vue.x - MONDE.x) * z), y: Math.round(centre.y - (vue.y - MONDE.y) * z) };
+
+  // Le doigt : un appui court touche une case, un glissement déplace l'île.
+  const monde = useRef<HTMLDivElement>(null);
+  const doigt = useRef<{ id: number; x: number; y: number; bouge: boolean; dx: number; dy: number } | null>(null);
+
+  function appuyer(e: React.PointerEvent) {
+    if (!e.isPrimary || e.button !== 0) return;
+    doigt.current = { id: e.pointerId, x: e.clientX, y: e.clientY, bouge: false, dx: 0, dy: 0 };
+  }
+  function glisser(e: React.PointerEvent) {
+    const d = doigt.current;
+    if (!d || d.id !== e.pointerId || carte || parleIci || fiche) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.bouge) {
+      if (Math.hypot(dx, dy) < 9) return;
+      d.bouge = true;
+      // La caméra lâche le personnage : s'il marche encore, ses pas ne tirent plus l'île sous le doigt.
+      setRegard(vue);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    d.dx = dx;
+    d.dy = dy;
+    // On déplace la couche à la main : React n'a rien à recalculer pendant le geste.
+    if (monde.current) {
+      monde.current.style.transition = 'none';
+      monde.current.style.transform = `translate3d(${cam.x + dx}px, ${cam.y + dy}px, 0)`;
+    }
+  }
+  function poserLaCarte(d: { dx: number; dy: number }) {
+    const nouveau = borner({ x: vue.x - d.dx / z, y: vue.y - d.dy / z });
+    setRegard(nouveau);
+    // Au bord, React peut retrouver la même valeur : on remet la couche à sa place nous-mêmes.
+    if (monde.current)
+      monde.current.style.transform = `translate3d(${Math.round(centre.x - (nouveau.x - MONDE.x) * z)}px, ${Math.round(centre.y - (nouveau.y - MONDE.y) * z)}px, 0)`;
+  }
+  function lacher(e: React.PointerEvent) {
+    const d = doigt.current;
+    doigt.current = null;
+    if (!d || d.id !== e.pointerId) return;
+    if (d.bouge) {
+      poserLaCarte(d);
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    const u = { x: (e.clientX - r.left - cam.x) / z + MONDE.x, y: (e.clientY - r.top - cam.y) / z + MONDE.y };
+    if (carte) {
+      // Sur la carte, les cases sont trop petites pour un doigt : on s'approche.
+      setEnsemble(false);
+      return setRegard(borner(u));
+    }
+    // Un personnage se touche sur son corps, pas sur le vide autour : la case derrière lui reste libre.
+    if (!props.placement) {
+      const m = [...marcheurs].reverse().find(({ pos: q }) => {
+        const o = ecran(q);
+        return Math.abs(u.x - o.x) < 15 && u.y > o.y - 50 && u.y < o.y + 6;
+      });
+      if (m) return m.onClick();
+    }
+    const p = viser(u);
+    if (p) toucher(p);
+  }
+
+  /**
+   * La case visée : ce qui est debout se touche aussi par le haut, pas
+   * seulement au pied — sauf là où l'on peut marcher derrière, ou pour poser un trésor.
+   */
+  function viser(u: { x: number; y: number }): Position | null {
+    const sol = caseSous(u.x, u.y);
+    const dedans = sol.x >= 0 && sol.y >= 0 && sol.x < TAILLE && sol.y < TAILLE ? sol : null;
+    if (props.placement) return dedans;
+    const libre = dedans && !pouvoirQuiManque(rangs, dedans) && ['marcher', 'planter'].includes(actionSur(cases, rangs, dedans).type);
+    const haut = libre ? 20 : 42;
+    let vise: Position | null = null;
+    for (let y = 0; y < TAILLE; y++)
+      for (let x = 0; x < TAILLE; x++) {
+        const c = cases[y][x];
+        const p = { x, y };
+        if (!'PcoHTLABKp'.includes(c) || sousLaMer(rangs, p) || sousLeBrouillard(rangs, p)) continue;
+        const o = ecran(p);
+        if (Math.abs(u.x - o.x) < 19 && u.y > o.y - haut && u.y < o.y + 8 && (!vise || x + y > vise.x + vise.y)) vise = p;
+      }
+    return vise ?? dedans;
+  }
+
+  function clavier(e: React.KeyboardEvent) {
+    // Les flèches traversent l'herbe sans dépenser ; Entrée plante là où l'on est.
+    if (e.key === 'Enter' && e.target === e.currentTarget && !route.length && peutJouer && !dialogue && !fiche) return agir(pos);
+    const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (!d || e.target !== e.currentTarget || route.length) return;
+    e.preventDefault();
+    const p = { x: pos.x + d[0], y: pos.y + d[1] };
+    if (cases[p.y]?.[p.x]) toucher(p, true);
+  }
+
+  /** Depuis la carte : on s'approche d'une terre ; fermée, elle dit comment l'ouvrir. */
+  const allerVoir = (terre: Exclude<Zone, 'plage'>) => {
+    setEnsemble(false);
+    setRegard(borner(ecran(ENTREES[terre])));
+    if (!zoneOuverte(terre, rangs)) toucher(ENTREES[terre]);
+  };
+
+  const voirPersonnage = () => {
+    if (dialogue || carte) return;
+    setFiche(true);
+    if (etape === ETAPES_DU_GUIDE.length - 1) finirGuide();
+  };
+
+  const v = props.visiteur;
+  const sol = { cases, rangs };
+  const debout = { cases, rangs, sommeil, poses: props.decorations };
+  const marche = route.length > 0;
+  const marcheurs = [
+    {
+      cle: 'moi',
+      pos,
+      marche,
+      gauche: versLaGauche,
+      nom: 'Voir mon personnage',
+      onClick: voirPersonnage,
+      dessin: <PersonnageIle apparence={apparence} equipement={equipement} energie={energie} course={marche ? 'court' : undefined} dort={!peutJouer} />,
+    },
+    ...(v
+      ? [
+          {
+            cle: 'visiteur',
+            pos: v.pos,
+            marche: Boolean(v.enDirect),
+            gauche: false,
+            nom: 'Parler à ' + v.nom,
+            onClick: () => {
+              if (dialogue || fiche || carte) return;
+              setMessage(v.parole);
+              jouerSon('etape');
+            },
+            dessin: (
+              <PersonnageIle apparence={v.apparence} equipement={v.equipement} energie={v.energie} marche={Boolean(v.enDirect && v.marche)} />
+            ),
+          },
+        ]
+      : []),
+  ].sort((p, q) => p.pos.x + p.pos.y - q.pos.x - q.pos.y);
+  const place = (p: { x: number; y: number }) => `translate3d(${(p.x - MONDE.x) * z}px, ${(p.y - MONDE.y) * z}px, 0)`;
 
   return (
-    <div className="relative overflow-hidden rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(180deg,#bfe6f7,#e9f6fb)]">
-      <svg viewBox={`0 0 ${CADRE.l} ${CADRE.h}`} className="block w-full touch-manipulation" style={{ filter: filtre }} role="img" aria-label="L’île de ton personnage">
-        <style>{'@keyframes ile-fleche{50%{transform:translateY(-7px)}}@keyframes ile-emerge{from{transform:translateY(22px);opacity:0}}@keyframes ile-vague{50%{opacity:.35}}'}</style>
-        <g style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`, transformOrigin: '0 0', transition: focus ? 'transform 500ms var(--ease-out-quint)' : 'transform 200ms linear' }}>
-          {/* Le sol, de l'arrière vers l'avant. */}
-          {ordre.map((p) => {
-            const c = cases[p.y][p.x];
-            const { x, y } = ecran(p);
-            const ferme = !zoneOuverte(zoneDe(p), rangs);
-            // Sous la mer : un haut-fond qui scintille, là où la terre attend.
-            if (sousLaMer(rangs, p))
-              return (
-                <g key={'s' + p.x + '-' + p.y} onClick={() => toucher(p)} className={peutJouer ? 'cursor-pointer' : ''}>
-                  <polygon points={losange(x, y)} fill="#8fd0ec" />
-                  <polygon
-                    points={losange(x, y)}
-                    fill="#bfe8f6"
-                    stroke="#ffffff"
-                    strokeWidth={1.2}
-                    strokeDasharray="4 4"
-                    transform={`translate(${x} ${y}) scale(0.72) translate(${-x} ${-y})`}
-                    style={{ animation: `ile-vague 2.4s ease-in-out ${((p.x * 7 + p.y * 3) % 10) * 0.2}s infinite` }}
-                  />
-                </g>
-              );
-            return (
-              <g
-                key={'s' + p.x + '-' + p.y + (emergee && zoneDe(p) === emergee.zone ? '-' + emergee.n : '')}
-                onClick={() => toucher(p)}
-                className={peutJouer ? 'cursor-pointer' : ''}
-                style={monte(p)}
-              >
-                {c !== '~' && c !== 'r' ? (
-                  <polygon points={`${x - W / 2},${y} ${x},${y + H / 2} ${x + W / 2},${y} ${x + W / 2},${y + E} ${x},${y + H / 2 + E} ${x - W / 2},${y + E}`} fill="#c9a46b" />
-                ) : null}
-                <polygon points={losange(x, y)} fill={SOL[c] ?? '#a9d98b'} stroke="#00000010" />
-                {c === 'r' ? <Pont x={x} y={y} rang={rangs.batisseur} /> : null}
-                {c === 'f' && ferme ? <Fourre x={x} y={y} /> : null}
-                {c === 'f' && !ferme ? <polygon points={losange(x, y)} fill="#e7d3a2" transform={`translate(${x} ${y}) scale(0.6) translate(${-x} ${-y})`} /> : null}
-                {c === 'h' ? <polygon points={losange(x, y)} fill="none" stroke="#ffffffcc" strokeWidth={2} strokeDasharray="5 4" transform={`translate(${x} ${y}) scale(0.7) translate(${-x} ${-y})`} /> : null}
-              </g>
-            );
-          })}
-
-          {/* Ce qui se tient debout : derrière le personnage, lui, puis devant. */}
-          <g pointerEvents="none">{ordre.filter((p) => p.x + p.y <= pos.x + pos.y).map(objet)}</g>
-          <g
-            style={{ transform: `translate(${a.x}px, ${a.y}px)`, transition: 'transform 200ms linear' }}
-            className="cursor-pointer"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (dialogue) return;
-              setFiche(true);
-              if (etape === ETAPES_DU_GUIDE.length - 1) finirGuide();
-            }}
-            role="button"
-            aria-label="Voir mon personnage"
-          >
-            <rect x={-16} y={-58} width={32} height={62} fill="transparent" />
-            <PersonnageIle apparence={apparence} equipement={equipement} energie={energie} marche={route.length > 0} dort={!peutJouer} />
-          </g>
-          <g pointerEvents="none">{ordre.filter((p) => p.x + p.y > pos.x + pos.y).map(objet)}</g>
-
-          {/* Le frère ou la sœur en visite : on le touche, il parle. */}
-          {props.visiteur ? (
-            <g
-              style={{
-                transform: `translate(${ecran(props.visiteur.pos).x}px, ${ecran(props.visiteur.pos).y}px)`,
-                // En direct, il glisse de case en case au pas de son frère.
-                transition: props.visiteur.enDirect ? 'transform 210ms linear' : undefined,
-              }}
-              className="cursor-pointer"
-              role="button"
-              aria-label={'Parler à ' + props.visiteur.nom}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (dialogue || fiche) return;
-                setMessage(props.visiteur!.parole);
-                jouerSon('etape');
-              }}
-            >
-              <rect x={-16} y={-58} width={32} height={62} fill="transparent" />
-              <PersonnageIle
-                apparence={props.visiteur.apparence}
-                equipement={props.visiteur.equipement}
-                energie={props.visiteur.energie}
-                marche={Boolean(props.visiteur.enDirect && props.visiteur.marche)}
-              />
-              <g transform="translate(0 -66)">
-                <rect
-                  x={props.visiteur.enDirect ? -32 : -26}
-                  y={-11}
-                  width={props.visiteur.enDirect ? 64 : 52}
-                  height={16}
-                  rx={8}
-                  fill={props.visiteur.enDirect ? '#dcfce7' : '#ffffff'}
-                  stroke="#1f2937"
-                  strokeWidth={1.2}
-                />
-                {props.visiteur.enDirect ? <circle cx={-23} cy={-3} r={3} fill="#16a34a" /> : null}
-                <text x={props.visiteur.enDirect ? 4 : 0} y={1} fontSize={10} fontWeight={800} textAnchor="middle" fill="#1f2937">
-                  {props.visiteur.nom}
-                </text>
-              </g>
-            </g>
-          ) : null}
-
-          {/* Le brouillard du sommet, tant que l'Explorateur dort. */}
-          {ordre.filter((p) => sousLeBrouillard(rangs, p)).map((p) => {
-            const { x, y } = ecran(p);
-            return (
-              <g key={'b' + p.x + '-' + p.y} onClick={() => toucher(p)}>
-                <ellipse cx={x} cy={y - 8} rx={W * 0.62} ry={H * 0.95} fill="#ffffff" opacity={0.92} />
-              </g>
-            );
-          })}
-
-          {/* La flèche du jeu : elle montre où toucher. */}
-          {fl ? (
-            <g pointerEvents="none" transform={`translate(${fl.x} ${fl.y - (cibleGuide === 'personnage' ? 66 : 34)})`}>
-              <g style={{ animation: 'ile-fleche 0.9s ease-in-out infinite' }}>
-                <path d="M-7,-16 h14 v10 h7 l-14,14 l-14,-14 h7z" fill="#f5b335" stroke="#7c2d12" strokeWidth={1.5} strokeLinejoin="round" />
-              </g>
-            </g>
-          ) : null}
-        </g>
-      </svg>
-
-      {dialogue || fiche || etape !== null ? null : (
-        <button
-          type="button"
-          onClick={() => setEnsemble((e) => !e)}
-          className="absolute right-2 top-2 z-10 will-change-transform min-h-[54px] rounded-full border-2 border-ink bg-white-warm/95 px-4 text-kid-xs font-black text-ink shadow-[var(--shadow-tile)]"
+    <div
+      ref={ref}
+      tabIndex={0}
+      role="application"
+      aria-label="L’île de ton personnage : touche une case pour y marcher"
+      className="absolute inset-0 touch-none select-none overflow-hidden bg-[#8fd3ea] outline-none focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-ink"
+      onPointerDown={appuyer}
+      onPointerMove={glisser}
+      onPointerUp={lacher}
+      onPointerCancel={() => {
+        const d = doigt.current;
+        doigt.current = null;
+        if (d?.bouge) poserLaCarte(d);
+      }}
+      onKeyDown={clavier}
+    >
+      {l > 0 ? (
+        <div
+          ref={monde}
+          className="absolute left-0 top-0 will-change-transform"
+          style={{
+            width: MONDE.l * z,
+            height: MONDE.h * z,
+            transform: `translate3d(${cam.x}px, ${cam.y}px, 0)`,
+            transition: marche && !regard ? GLISSE : doigt.current?.bouge ? 'none' : 'transform 420ms var(--ease-out-quint)',
+          }}
         >
-          {ensemble ? '🔍 Suivre mon personnage' : '🗺️ Toute l’île'}
-        </button>
+          <div
+            aria-hidden="true"
+            className="ile-vagues pointer-events-none absolute"
+            style={{ inset: -900 * z, backgroundImage: VAGUES, backgroundSize: `${190 * z}px ${120 * z}px` }}
+          />
+          <Sol {...sol} emergee={emergee} />
+          <Reflets {...sol} />
+          <Objets {...debout} emergee={emergee} />
+
+          {marcheurs.map((m) => (
+            <Fragment key={m.cle}>
+              <div
+                className="absolute left-0 top-0 will-change-transform"
+                style={{ transform: place(ecran(m.pos)), transition: m.marche ? GLISSE : undefined }}
+              >
+                <button
+                  type="button"
+                  aria-label={m.nom}
+                  tabIndex={carte ? -1 : 0}
+                  onClick={m.onClick}
+                  className="pointer-events-none absolute block"
+                  style={{ left: -30 * z, top: -66 * z, width: 60 * z, height: 72 * z }}
+                >
+                  <svg viewBox="-30 -66 60 72" className="size-full overflow-visible" aria-hidden="true">
+                    <ellipse cx={1} cy={2} rx={12} ry={5} fill="#1c3b45" opacity={0.18} />
+                    <g transform={m.gauche && m.marche ? 'scale(-1 1)' : undefined}>{m.dessin}</g>
+                  </svg>
+                </button>
+              </div>
+              {carte ? null : <Devant {...debout} x={m.pos.x} y={m.pos.y} z={z} />}
+            </Fragment>
+          ))}
+
+          <Brouillard rangs={rangs} />
+
+          {/* Au-dessus de tout : le nom du frère, la flèche, les étincelles. */}
+          {v && !carte ? (
+            <div className="pointer-events-none absolute left-0 top-0" style={{ transform: place(ecran(v.pos)), transition: v.enDirect ? GLISSE : undefined }}>
+              <p
+                className="absolute flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-white-warm/95 px-3 py-0.5 text-kid-xs font-bold text-ink shadow-[var(--shadow-tile)]"
+                style={{ bottom: 60 * z }}
+              >
+                {v.enDirect ? <span className="size-2.5 rounded-full bg-leaf" /> : null}
+                {v.nom}
+              </p>
+            </div>
+          ) : null}
+          {fleche && !carte ? (
+            <div className="pointer-events-none absolute left-0 top-0" style={{ transform: place(ecran(fleche)) }}>
+              <div className="ile-fleche absolute" style={{ left: -18 * z, bottom: (cibleGuide === 'personnage' ? 62 : 34) * z, width: 36 * z }}>
+                <svg viewBox="-18 -20 36 40" className="block w-full" aria-hidden="true">
+                  <path d="M-7,-16 Q-7,-18 -5,-18 H5 Q7,-18 7,-16 V-2 H12 Q16,-2 13,2 L3,14 Q0,17 -3,14 L-13,2 Q-16,-2 -12,-2 H-7Z" fill="#f0b73f" stroke="#fffaf2" strokeWidth={3} strokeLinejoin="round" />
+                </svg>
+              </div>
+            </div>
+          ) : null}
+          {effet ? (
+            <svg
+              key={effet.n}
+              aria-hidden="true"
+              viewBox="-40 -60 80 80"
+              className="pointer-events-none absolute left-0 top-0 overflow-visible"
+              style={{ width: 80 * z, height: 80 * z, transform: place({ x: ecran(effet.p).x - 40, y: ecran(effet.p).y - 60 }) }}
+            >
+              <Etincelles />
+            </svg>
+          ) : null}
+
+          {carte && !liste
+            ? TERRES.map((t) => {
+                const ouverte = zoneOuverte(t.z, rangs);
+                return (
+                  <div key={t.z} className="absolute left-0 top-0" style={{ transform: place(ecran(t)) }}>
+                    <button
+                      type="button"
+                      aria-label={ouverte ? `Aller voir : ${ZONES[t.z].nom}` : `${ZONES[t.z].nom} : terre fermée. Comment l’ouvrir ?`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => allerVoir(t.z)}
+                      className="absolute grid min-h-[54px] min-w-[54px] -translate-x-1/2 -translate-y-1/2 place-items-center"
+                    >
+                      {ouverte ? (
+                        <span className="whitespace-nowrap rounded-full bg-white-warm/95 px-3 py-1 text-kid-xs font-bold text-ink shadow-[var(--shadow-tile)]">
+                          {NOM_COURT[t.z]}
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1 whitespace-nowrap rounded-full bg-white-warm p-1 pr-3 text-kid-xs font-bold text-ink shadow-[var(--shadow-tile)]">
+                          <Icone nom="cadenas" taille={26} />
+                          {NOM_COURT[t.z]}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                );
+              })
+            : null}
+        </div>
+      ) : null}
+
+      {/* Le soir tombe sur une île qu'on n'a pas travaillée : un voile, pas un filtre qui repeint tout. */}
+      {sommeil === 'eveillee' ? null : (
+        <div aria-hidden="true" className={'pointer-events-none absolute inset-0 ' + (sommeil === 'somnolente' ? 'bg-[#5b5f9e]/25' : 'bg-[#2b3564]/50')} />
       )}
 
-      <p aria-live="polite" className="min-h-[3.6rem] border-t-2 border-ink bg-white-warm px-3 py-2 text-kid-sm font-bold leading-snug text-ink">
-        {message}
-      </p>
+      {dialogue || fiche || etape !== null || props.placement ? null : (
+        <div className="absolute z-10 grid justify-items-end gap-2" style={{ top: marges.haut, right: marges.droite + 12 }} onPointerDown={(e) => e.stopPropagation()}>
+          <BoutonRond
+            icone={ensemble ? 'moi' : 'carte'}
+            texte={ensemble ? 'Revenir à moi' : 'Toute l’île'}
+            onClick={() => {
+              setEnsemble((e) => !e);
+              setRegard(null);
+            }}
+          />
+          {regard && !ensemble ? <BoutonRond icone="moi" texte="Revenir à moi" onClick={() => setRegard(null)} /> : null}
+        </div>
+      )}
 
-      {etape !== null && peutJouer && !fiche ? (
-        <Guide
-          etape={etape}
-          onSuivant={() => (etape >= ETAPES_DU_GUIDE.length - 1 ? finirGuide() : setEtape(etape + 1))}
-          onPasser={finirGuide}
-        />
+      {liste ? (
+        <ul
+          aria-label="Les terres de l’île"
+          className="absolute z-10 grid touch-pan-y auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2 overflow-y-auto overscroll-contain px-3 pb-2"
+          style={paysage ? { top: marges.haut + 62, right: marges.droite, bottom: 4, width: listeL } : { left: 0, right: 0, bottom: marges.bas + 8, height: listeH }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {TERRES.map(({ z: t }) => {
+            const ouverte = zoneOuverte(t, rangs);
+            return (
+              <li key={t}>
+                <button
+                  type="button"
+                  aria-label={ouverte ? `Aller voir : ${ZONES[t].nom}` : `${ZONES[t].nom} : terre fermée. Comment l’ouvrir ?`}
+                  onClick={() => allerVoir(t)}
+                  className="flex min-h-[54px] w-full items-center gap-2 rounded-[var(--radius-tile)] bg-white-warm px-3 text-left text-kid-xs font-bold leading-tight text-ink shadow-[var(--shadow-tile)]"
+                >
+                  <Icone nom={ouverte ? 'moi' : 'cadenas'} taille={26} />
+                  {NOM_COURT[t]}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
-      {dialogue?.type === 'pouvoir' ? (
-        <DialoguePouvoir
-          pouvoir={dialogue.pouvoir}
-          validees={validees[dialogue.pouvoir]}
-          rang={dialogue.rang}
-          disponible={props.peutAllerAuCours ? props.peutAllerAuCours(dialogue.pouvoir) : true}
-          lecons={props.leconsPour?.(dialogue.pouvoir)}
-          par={dialogue.par}
-          onOuvrir={props.onOuvrirLecon}
-          onFermer={() => setDialogue(null)}
-          onAller={() => {
-            setDialogue(null);
-            props.onAllerAuCours(dialogue.pouvoir);
-          }}
-        />
-      ) : null}
-      {dialogue?.type === 'fete' ? <Fete pouvoir={dialogue.pouvoir} rang={dialogue.rang} zone={ZONES[dialogue.zone].nom} sortDeLaMer={ZONES[dialogue.zone].cachee === 'mer'} onVoir={() => setDialogue(null)} /> : null}
-      {fiche ? (
-        <FichePersonnage
-          apparence={apparence}
-          equipement={equipement}
-          energie={energie}
-          rangs={rangs}
-          validees={validees}
-          niveau={props.niveau}
-          onFermer={() => setFiche(false)}
-          onPage={props.onPagePersonnage}
-        />
-      ) : null}
+
+      {/* Ce que l'île répond. Pendant un dialogue, c'est la carte qui parle. */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none absolute left-0 z-10 grid justify-items-center px-3"
+        style={{ right: marges.droite, bottom: marges.bas + 10 }}
+      >
+        {props.placement ? (
+          <div className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-[var(--radius-card)] bg-white-warm p-3 shadow-[var(--shadow-card)]" onPointerDown={(e) => e.stopPropagation()}>
+            <p className="min-w-0 flex-1 text-kid-sm font-bold leading-snug text-ink">Touche une case d’herbe pour poser {props.placement.nom}.</p>
+            <button type="button" onClick={props.onAnnulerPlacement} className="min-h-[54px] shrink-0 rounded-full border-2 border-line px-4 text-kid-sm font-bold text-ink">
+              Annuler
+            </button>
+          </div>
+        ) : message && !dialogue && !fiche && etape === null && !carte ? (
+          <p key={message} className="ile-monte max-w-md rounded-[var(--radius-card)] bg-white-warm px-4 py-3 text-kid-sm font-bold leading-snug text-ink shadow-[var(--shadow-card)]">
+            {message}
+          </p>
+        ) : carte && !liste && !fiche ? (
+          <p className="rounded-full bg-white-warm px-4 py-2 text-kid-sm font-bold text-ink shadow-[var(--shadow-card)]">Touche une terre pour t’approcher.</p>
+        ) : null}
+      </div>
+
+      <div onPointerDown={(e) => e.stopPropagation()}>
+        {etape !== null && peutJouer && !fiche ? (
+          <Guide
+            etape={etape}
+            onSuivant={() => (etape >= ETAPES_DU_GUIDE.length - 1 ? finirGuide() : setEtape(etape + 1))}
+            onPasser={finirGuide}
+          />
+        ) : null}
+        {dialogue?.type === 'pouvoir' ? (
+          <DialoguePouvoir
+            pouvoir={dialogue.pouvoir}
+            validees={validees[dialogue.pouvoir]}
+            rang={dialogue.rang}
+            disponible={props.peutAllerAuCours ? props.peutAllerAuCours(dialogue.pouvoir) : true}
+            lecons={props.leconsPour?.(dialogue.pouvoir)}
+            par={dialogue.par}
+            onOuvrir={props.onOuvrirLecon}
+            onFermer={() => setDialogue(null)}
+            onAller={() => {
+              setDialogue(null);
+              props.onAllerAuCours(dialogue.pouvoir);
+            }}
+          />
+        ) : null}
+        {dialogue?.type === 'fete' ? (
+          <Fete
+            pouvoir={dialogue.pouvoir}
+            rang={dialogue.rang}
+            zone={ZONES[dialogue.zone].nom}
+            sortDeLaMer={ZONES[dialogue.zone].cachee === 'mer'}
+            onVoir={() => {
+              setRegard(borner(ecran(ENTREES[dialogue.zone])));
+              setDialogue(null);
+            }}
+          />
+        ) : null}
+        {fiche ? (
+          <FichePersonnage
+            apparence={apparence}
+            equipement={equipement}
+            energie={energie}
+            rangs={rangs}
+            validees={validees}
+            niveau={props.niveau}
+            onFermer={() => setFiche(false)}
+            onPage={props.onPagePersonnage}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
 
-/**
- * La caméra. Sur un téléphone, l'île entière ne fait que deux cents pixels
- * de haut : les cases sont trop petites pour un doigt d'enfant. On la voit
- * donc de près, centrée sur le personnage, et elle le suit quand il marche.
- * Elle s'arrête aux bords de l'île, pour ne jamais montrer que de la mer.
- * La vue d'ensemble reste à un bouton.
- */
-const CADRE = { l: 340, h: 400 };
-const ZOOM = 1.45;
-const ILE = { gauche: -W * TAILLE / 2, droite: W * TAILLE / 2, haut: -H, bas: H * TAILLE };
+/** Des vaguelettes, en motif qui se répète. */
+const VAGUES = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 120"><g fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"><path d="M20 30q7-7 14 0t14 0"/><path d="M118 62q6-6 12 0t12 0"/><path d="M52 98q6-6 12 0"/></g></svg>',
+)}")`;
 
-function camera(a: { x: number; y: number }, ensemble: boolean) {
-  const z = ensemble ? CADRE.l / (ILE.droite - ILE.gauche + W * 0.4) : ZOOM;
-  const borne = (v: number, min: number, max: number) => (min > max ? (min + max) / 2 : Math.min(max, Math.max(min, v)));
-  const demiL = CADRE.l / 2 / z;
-  const demiH = CADRE.h / 2 / z;
-  const cx = ensemble ? 0 : borne(a.x, ILE.gauche + demiL, ILE.droite - demiL);
-  const cy = ensemble ? (ILE.haut + ILE.bas) / 2 : borne(a.y - 20, ILE.haut - 30 + demiH, ILE.bas + 10 - demiH);
-  return { x: CADRE.l / 2 - cx * z, y: CADRE.h / 2 - cy * z, z };
+function BoutonRond({ icone, texte, onClick }: { icone: 'carte' | 'moi'; texte: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-[54px] items-center gap-2 rounded-full bg-white-warm/95 py-1 pl-3 pr-4 text-kid-sm font-bold text-ink shadow-[var(--shadow-card)]"
+    >
+      <Icone nom={icone} taille={30} />
+      {texte}
+    </button>
+  );
+}
+
+function Etincelles() {
+  return (
+    <>
+      {[0, 60, 120, 180, 240, 300].map((ang) => (
+        <circle key={ang} cx={0} cy={-16} r={3.4} fill="#f3c74f">
+          <animate attributeName="cx" from="0" to={Math.cos((ang * Math.PI) / 180) * 28} dur="0.7s" fill="freeze" />
+          <animate attributeName="cy" from="-16" to={-16 + Math.sin((ang * Math.PI) / 180) * 20} dur="0.7s" fill="freeze" />
+          <animate attributeName="opacity" from="1" to="0" dur="0.7s" fill="freeze" />
+        </circle>
+      ))}
+    </>
+  );
 }
 
 function accueil(r: Rangs): string {
@@ -549,7 +787,7 @@ export function BarreDesPouvoirs({ rangs }: { rangs: Rangs }) {
         const r = rangs[p.cle];
         return (
           <div key={p.cle} className="rounded-[var(--radius-tile)] border-2 bg-white-warm p-2.5" style={{ borderColor: r ? p.couleur : 'var(--color-line)', opacity: r ? 1 : 0.7 }}>
-            <p className="text-kid-xs font-black" style={{ color: r ? p.couleur : undefined }}>
+            <p className="text-kid-xs font-black" style={{ color: r ? p.encre : undefined }}>
               {r ? '★'.repeat(r) : '☆'} {p.nom}
             </p>
             <p className="text-kid-xs font-bold leading-tight text-ink-2">{r ? NOMS_DE_RANG[r] : 'Avec : ' + p.matieres}</p>
@@ -557,216 +795,5 @@ export function BarreDesPouvoirs({ rangs }: { rangs: Rangs }) {
         );
       })}
     </div>
-  );
-}
-
-// ── Les dessins ─────────────────────────────────────────────────────────────
-
-type XY = { x: number; y: number };
-
-function Pont({ x, y, rang }: XY & { rang: number }) {
-  if (rang < 1) {
-    return (
-      <g>
-        <ellipse cx={x - 10} cy={y + 2} rx={5} ry={3} fill="#9ca3af" />
-        <ellipse cx={x + 9} cy={y - 3} rx={4} ry={2.5} fill="#9ca3af" />
-      </g>
-    );
-  }
-  const bois = BOIS[rang];
-  return (
-    <g>
-      <polygon points={`${x - W / 2 + 4},${y} ${x + 2},${y + H / 2 - 3} ${x + W / 2 - 4},${y} ${x - 2},${y - H / 2 + 3}`} fill={bois} />
-      {[-12, -4, 4, 12].map((d) => (
-        <line key={d} x1={x + d - 8} y1={y + d / 2 - 4} x2={x + d + 8} y2={y + d / 2 + 4} stroke="#00000022" strokeWidth={1.5} />
-      ))}
-      <line x1={x - W / 2 + 4} y1={y - 7} x2={x + 2} y2={y + H / 2 - 10} stroke={bois} strokeWidth={2.5} />
-    </g>
-  );
-}
-
-function Fourre({ x, y }: XY) {
-  return (
-    <g>
-      {[[-12, -2], [0, -6], [11, -1], [-4, 4], [7, 5]].map(([dx, dy], i) => (
-        <circle key={i} cx={x + dx} cy={y + dy - 6} r={9} fill={i % 2 ? '#2f7d32' : '#3d9440'} />
-      ))}
-      <path d={`M${x - 14},${y - 2} q6,-10 12,0 q6,-10 14,0`} stroke="#1f5c22" strokeWidth={2} fill="none" />
-    </g>
-  );
-}
-
-function Arbre({ x, y }: XY) {
-  return (
-    <g>
-      <ellipse cx={x} cy={y + 3} rx={13} ry={5} fill="#00000018" />
-      <rect x={x - 3} y={y - 16} width={6} height={18} rx={2} fill="#8a5a33" />
-      <circle cx={x} cy={y - 26} r={15} fill="#4caf50" />
-      <circle cx={x - 6} cy={y - 31} r={7} fill="#6cc46f" />
-    </g>
-  );
-}
-
-function Rocher({ x, y }: XY) {
-  return (
-    <g>
-      <polygon points={`${x - 16},${y + 2} ${x - 8},${y - 20} ${x + 6},${y - 26} ${x + 17},${y - 4} ${x + 8},${y + 6}`} fill="#8b8f99" />
-      <polygon points={`${x - 8},${y - 20} ${x + 6},${y - 26} ${x + 2},${y - 8}`} fill="#a4a8b1" />
-    </g>
-  );
-}
-
-function Maison({ x, y, rang }: XY & { rang: number }) {
-  const mur = rang >= 3 ? '#fde68a' : rang >= 2 ? '#e8a87c' : '#d9b48a';
-  const toit = rang >= 3 ? '#d4a017' : rang >= 2 ? '#b4442f' : '#8a5a33';
-  return (
-    <g>
-      <polygon points={`${x - 18},${y - 4} ${x},${y + 5} ${x},${y - 17} ${x - 18},${y - 26}`} fill={mur} />
-      <polygon points={`${x},${y + 5} ${x + 18},${y - 4} ${x + 18},${y - 26} ${x},${y - 17}`} fill={mur} style={{ filter: 'brightness(0.86)' }} />
-      <polygon points={`${x - 21},${y - 25} ${x},${y - 46} ${x + 21},${y - 25} ${x},${y - 14}`} fill={toit} />
-      <polygon points={`${x + 6},${y + 2} ${x + 11},${y - 0.5} ${x + 11},${y - 11.5} ${x + 6},${y - 9}`} fill="#5b3a1f" />
-    </g>
-  );
-}
-
-function Champ({ x, y, sommeil }: XY & { sommeil: Sommeil }) {
-  const haut = sommeil === 'eveillee' ? 14 : 7;
-  return (
-    <g>
-      {[-12, -4, 4, 12].map((d) => (
-        <g key={d}>
-          <line x1={x + d} y1={y + d / 3} x2={x + d} y2={y + d / 3 - haut} stroke="#5a9e2f" strokeWidth={3} strokeLinecap="round" />
-          {sommeil === 'eveillee' ? <ellipse cx={x + d + 2} cy={y + d / 3 - haut + 3} rx={2.5} ry={4.5} fill="#f5c542" /> : null}
-        </g>
-      ))}
-    </g>
-  );
-}
-
-function Habitant({ x, y }: XY) {
-  return (
-    <g>
-      <ellipse cx={x} cy={y + 2} rx={9} ry={3.5} fill="#00000020" />
-      <rect x={x - 7} y={y - 22} width={14} height={20} rx={6} fill="#d7443a" />
-      <circle cx={x} cy={y - 29} r={8} fill="#6b3e1e" />
-      <rect x={x - 9} y={y - 38} width={18} height={5} rx={2.5} fill="#f5b335" />
-    </g>
-  );
-}
-
-function Temple({ x, y }: XY) {
-  return (
-    <g>
-      <polygon points={`${x - 22},${y - 2} ${x},${y + 9} ${x + 22},${y - 2} ${x},${y - 13}`} fill="#cbbfe0" />
-      {[-15, -5, 5, 15].map((d) => (
-        <rect key={d} x={x + d - 2.5} y={y + Math.abs(d) * -0.2 - 32} width={5} height={30} fill="#efe9f7" />
-      ))}
-      <polygon points={`${x - 24},${y - 32} ${x},${y - 50} ${x + 24},${y - 32}`} fill="#8b5cf6" />
-    </g>
-  );
-}
-
-function Coffre({ x, y, ouvert }: XY & { ouvert: boolean }) {
-  return (
-    <g>
-      <rect x={x - 11} y={y - 14} width={22} height={13} rx={2} fill="#9a5b2c" />
-      <rect x={x - 11} y={y - 14} width={22} height={3} fill="#f5b335" />
-      {ouvert ? (
-        <polygon points={`${x - 11},${y - 14} ${x + 11},${y - 14} ${x + 8},${y - 24} ${x - 8},${y - 24}`} fill="#7a4520" />
-      ) : (
-        <>
-          <path d={`M${x - 11},${y - 14} q11,-10 22,0`} fill="#7a4520" />
-          <rect x={x - 2} y={y - 12} width={4} height={5} fill="#f5b335" />
-        </>
-      )}
-    </g>
-  );
-}
-
-function Porte({ x, y, ouverte }: XY & { ouverte: boolean }) {
-  return (
-    <g>
-      <path d={`M${x - 14},${y + 2} v-24 a14,14 0 0 1 28,0 v24`} fill="none" stroke="#8b5cf6" strokeWidth={6} />
-      {ouverte ? null : (
-        <>
-          <path d={`M${x - 11},${y + 2} v-22 a11,11 0 0 1 22,0 v22 z`} fill="#c4b5fd" />
-          <text x={x} y={y - 10} textAnchor="middle" fontSize={14} fontWeight={900} fill="#5b21b6">?</text>
-        </>
-      )}
-    </g>
-  );
-}
-
-function Etincelles({ x, y }: XY) {
-  return (
-    <g>
-      {[0, 60, 120, 180, 240, 300].map((ang) => (
-        <circle key={ang} cx={x} cy={y - 16} r={3} fill="#f5b335">
-          <animate attributeName="cx" from={x} to={x + Math.cos((ang * Math.PI) / 180) * 26} dur="0.6s" fill="freeze" />
-          <animate attributeName="cy" from={y - 16} to={y - 16 + Math.sin((ang * Math.PI) / 180) * 18} dur="0.6s" fill="freeze" />
-          <animate attributeName="opacity" from="1" to="0" dur="0.6s" fill="freeze" />
-        </circle>
-      ))}
-    </g>
-  );
-}
-
-function Bibliotheque({ x, y }: XY) {
-  return (
-    <g>
-      <polygon points={`${x - 20},${y - 3} ${x},${y + 7} ${x},${y - 19} ${x - 20},${y - 29}`} fill="#e9d5ff" />
-      <polygon points={`${x},${y + 7} ${x + 20},${y - 3} ${x + 20},${y - 29} ${x},${y - 19}`} fill="#d8b4fe" />
-      <polygon points={`${x - 22},${y - 28} ${x},${y - 40} ${x + 22},${y - 28} ${x},${y - 17}`} fill="#7c3aed" />
-      {[-15, -9].map((d) => (
-        <rect key={d} x={x + d} y={y - 21 - d * 0.5} width={4} height={9} fill={d === -15 ? '#f59e0b' : '#16a34a'} />
-      ))}
-      <polygon points={`${x + 5},${y + 2} ${x + 11},${y - 1} ${x + 11},${y - 12} ${x + 5},${y - 9}`} fill="#5b21b6" />
-    </g>
-  );
-}
-
-function Phare({ x, y }: XY) {
-  return (
-    <g>
-      <ellipse cx={x} cy={y + 2} rx={13} ry={5} fill="#00000018" />
-      <polygon points={`${x - 9},${y} ${x + 9},${y} ${x + 6},${y - 46} ${x - 6},${y - 46}`} fill="#f8fafc" stroke="#00000020" />
-      <polygon points={`${x - 8.4},${y - 10} ${x + 8.4},${y - 10} ${x + 7.8},${y - 20} ${x - 7.8},${y - 20}`} fill="#d7443a" />
-      <polygon points={`${x - 7.2},${y - 30} ${x + 7.2},${y - 30} ${x + 6.6},${y - 40} ${x - 6.6},${y - 40}`} fill="#d7443a" />
-      <rect x={x - 6} y={y - 54} width={12} height={8} rx={2} fill="#fde68a" />
-      <polygon points={`${x - 8},${y - 54} ${x},${y - 62} ${x + 8},${y - 54}`} fill="#d7443a" />
-      <circle cx={x} cy={y - 50} r={14} fill="#fde68a" opacity={0.35}>
-        <animate attributeName="opacity" values="0.1;0.45;0.1" dur="2s" repeatCount="indefinite" />
-      </circle>
-    </g>
-  );
-}
-
-function Bateau({ x, y }: XY) {
-  return (
-    <g>
-      <path d={`M${x - 18},${y - 6} h36 l-7,9 h-22z`} fill="#9a5b2c" />
-      <line x1={x} y1={y - 6} x2={x} y2={y - 34} stroke="#5b3a1f" strokeWidth={2} />
-      <polygon points={`${x + 1},${y - 33} ${x + 15},${y - 10} ${x + 1},${y - 10}`} fill="#f8fafc" stroke="#00000020" />
-      <polygon points={`${x - 1},${y - 28} ${x - 12},${y - 10} ${x - 1},${y - 10}`} fill="#f5b335" />
-    </g>
-  );
-}
-
-function Cristaux({ x, y }: XY) {
-  return (
-    <g>
-      {[
-        [-9, 0, '#38bdf8'],
-        [0, -4, '#a78bfa'],
-        [9, 1, '#22d3ee'],
-      ].map(([dx, dy, c]) => (
-        <polygon
-          key={String(dx)}
-          points={`${x + Number(dx)},${y + Number(dy) - 26} ${x + Number(dx) + 6},${y + Number(dy) - 8} ${x + Number(dx)},${y + Number(dy)} ${x + Number(dx) - 6},${y + Number(dy) - 8}`}
-          fill={String(c)}
-          stroke="#ffffff88"
-        />
-      ))}
-    </g>
   );
 }

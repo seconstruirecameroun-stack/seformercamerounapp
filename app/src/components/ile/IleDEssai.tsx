@@ -97,7 +97,7 @@ export default function IleDEssai() {
         </p>
       </div>
 
-      <div className="relative">
+      <div className="relative h-[620px] overflow-hidden rounded-[var(--radius-card)]">
         <Ile
           cases={cases}
           validees={validees}

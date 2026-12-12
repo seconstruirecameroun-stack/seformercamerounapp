@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -10,16 +10,20 @@ import Ile from '../../components/ile/Ile';
 import { useIleEnDirect } from '../../lib/ileEnDirect';
 import { useSession } from '../../lib/auth';
 import { LeconAFinir } from '../../components/ile/DialoguesIle';
+import { Icone, TresorPose, type NomIcone } from '../../components/ile/Dessins';
+import Tiroir, { BoutonPrincipal } from '../../components/ile/Tiroir';
 import MesVideos from '../../components/ile/MesVideos';
 import { videosDe } from '../../lib/videosDePause';
 import Peche from '../../components/ile/Peche';
 import { ecrireIleEnBase, fusionner, lireIleEnBase } from '../../lib/ileEnBase';
-import { defiDesFreres, ilotsDuMois, paroleDuFrere, tresorsGagnes, type Tresor } from '../../lib/archipel';
+import { PALIER_DES_FRERES, defiDesFreres, fetesAMontrer, ilotsDuMois, paroleDuFrere, texteDuDefi, tresorsGagnes, type Tresor } from '../../lib/archipel';
+import FeteDesFreres from '../../components/ile/FeteDesFreres';
 import { POISSONS, champsDe, pecher, pechesRestantes, poser, recolter, valeurDuSeau, vendre } from '../../lib/activites';
 import {
   CARTE,
   DEPART as DEPART_ILE,
   ILE_ARRIVEE,
+  MOIS_EN_PRIORITE,
   ORDRE_DES_ZONES,
   POUVOIRS,
   ZONES,
@@ -41,7 +45,6 @@ import {
   type Cases,
   type IleGardee,
   type Pouvoir,
-  type Position,
   lanternesPour,
   partDeNovembre,
 } from '../../lib/ile';
@@ -68,6 +71,24 @@ import {
  * revient à son départ et rend les cristaux dépensés ; aucun pouvoir ne se
  * perd, puisqu'il vient des leçons.
  */
+
+const COUCHE = '(orientation: landscape)';
+const estCouche = () => window.matchMedia(COUCHE).matches;
+function suivreOrientation(dire: () => void) {
+  const m = window.matchMedia(COUCHE);
+  m.addEventListener('change', dire);
+  return () => m.removeEventListener('change', dire);
+}
+
+type QuelTiroir = 'mission' | 'jeux' | 'tresors' | 'bateau' | 'videos';
+
+const TITRES: Record<QuelTiroir, string> = {
+  mission: 'Ta mission',
+  jeux: 'Mes activités',
+  tresors: 'Mes trésors',
+  bateau: 'L’archipel de novembre',
+  videos: 'Mes vidéos',
+};
 
 const cle = (childId: string) => 'ile-' + childId;
 
@@ -148,7 +169,8 @@ export default function MonIle() {
   useEffect(() => {
     if (!childId) return;
     let fini = false;
-    void lireIleEnBase(childId).then((b) => {
+    let reessai: ReturnType<typeof setTimeout> | undefined;
+    const recevoir = (b: IleGardee | null) => {
       if (fini) return;
       setGardeBrut((locale) => {
         const f = fusionner(b, locale, jour) ?? locale;
@@ -156,9 +178,16 @@ export default function MonIle() {
         return f;
       });
       setBaseLue(true);
-    });
+    };
+    // Tant que la base n'a pas répondu, on n'y écrit rien : on redemande.
+    const lire = () =>
+      lireIleEnBase(childId).then(recevoir, () => {
+        if (!fini) reessai = setTimeout(lire, 8000);
+      });
+    void lire();
     return () => {
       fini = true;
+      clearTimeout(reessai);
     };
   }, [childId, jour]);
   const gardeRef = useRef(garde);
@@ -197,15 +226,16 @@ export default function MonIle() {
   const persoFrere = usePersonnage(frere?.id);
   // En direct : mes pas partent vers mon frère, les siens arrivent ici.
   const { session } = useSession();
-  const [monPas, setMonPas] = useState<{ pos: Position; marche: boolean }>({ pos: DEPART_ILE, marche: false });
-  const enDirect = useIleEnDirect(session?.user.id ?? null, childId, monPas.pos, monPas.marche);
-  const frereEnDirect = frere ? enDirect.get(frere.id) : undefined;
+  const { autres, bouger } = useIleEnDirect(session?.user.id ?? null, childId, DEPART_ILE);
+  const frereEnDirect = frere ? autres.get(frere.id) : undefined;
   const bordFrere = useQuery({
     queryKey: ['tableau', frere?.id],
     enabled: Boolean(frere),
     queryFn: () => chargerTableauDeBord(frere!.id),
   });
 
+  const paysage = useSyncExternalStore(suivreOrientation, estCouche);
+  const [tiroir, setTiroir] = useState<QuelTiroir | null>(null);
   const [pecheOuverte, setPecheOuverte] = useState(false);
   const [aPoser, setAPoser] = useState<Tresor | null>(null);
   const [annonce, setAnnonce] = useState<string | null>(null);
@@ -216,8 +246,14 @@ export default function MonIle() {
   const lanternes = ilots.reduce((t, i) => t + i.allumees, 0);
   const lanternesTotal = ilots.reduce((t, i) => t + i.lecons.length, 0);
   const lanternesFrere = ilotsFrere.reduce((t, i) => t + i.allumees, 0);
-  const defi = defiDesFreres(lanternes, lanternesFrere);
-  const tresors = tresorsGagnes(ilots, frere ? defi.paliers : 0);
+  const lanternesTotalFrere = ilotsFrere.reduce((t, i) => t + i.lecons.length, 0);
+  const defi = defiDesFreres(lanternes, lanternesFrere, lanternesTotal + lanternesTotalFrere);
+  // Une fête vue reste gagnée : son trésor ne part pas si une lanterne s'éteint.
+  const fetesVuesCeMois = garde.paliersVus?.mois === MOIS_EN_PRIORITE ? garde.paliersVus.n : 0;
+  const tresors = tresorsGagnes(ilots, frere ? Math.max(defi.paliers, fetesVuesCeMois) : 0);
+  // Les fêtes à montrer : seulement quand tout est lu (l'île en base, les deux tableaux),
+  // pour ne pas rejouer une fête déjà vue sur l'autre téléphone.
+  const fetes = frere && baseLue && bord.data && bordFrere.data ? fetesAMontrer(defi.paliers, garde.paliersVus) : [];
   const validees = useMemo(() => valideesParPouvoir(lecons), [lecons]);
   const cases: Cases = useMemo(() => garde.cases.map((l) => l.split('')), [garde.cases]);
   const minutes = travail.data?.get(jour) ?? 0;
@@ -272,289 +308,331 @@ export default function MonIle() {
   const min = Math.floor(restantes / 60);
   const sec = String(restantes % 60).padStart(2, '0');
 
+  // Ce que les barres couvrent : le personnage reste au milieu de ce qui se voit.
+  const marges = paysage ? { haut: 80, bas: 4, droite: 104 } : { haut: 80, bas: 100, droite: 0 };
+  const recolteFaite = garde.recolteLe === jour;
+  const aRecolter = peutJouer && champs > 0 && !recolteFaite;
+  const poses = new Set((garde.decorations ?? []).map((d) => d.cle));
+  const tresorsAPoser = tresors.filter((t) => !poses.has(t.cle)).length;
+  const videos = videosDe(enfant.data?.first_name);
+  const boutons: Array<{ quoi: QuelTiroir; texte: string; nouveau?: boolean }> = [
+    ...(aFinir ? [{ quoi: 'mission' as const, texte: 'Mission' }] : []),
+    { quoi: 'jeux', texte: 'Jeux', nouveau: aRecolter || seau > 0 },
+    { quoi: 'tresors', texte: 'Trésors', nouveau: tresorsAPoser > 0 },
+    { quoi: 'bateau', texte: 'Bateau' },
+    ...(videos.length ? [{ quoi: 'videos' as const, texte: 'Vidéos' }] : []),
+  ];
+
   return (
-    <main className="mx-auto max-w-md p-4 pb-24 font-kid">
-      <header className="flex items-center gap-2">
+    <main className="enfant fixed inset-0 overflow-hidden bg-[#8fd3ea] font-kid text-ink">
+      <h1 className="sr-only">Mon île</h1>
+      <Ile
+        couverte={fetes.length > 0 || tiroir !== null || pecheOuverte}
+        cases={cases}
+        validees={validees}
+        cristaux={cristaux}
+        apparence={reglages.apparence}
+        equipement={calcul.porte}
+        energie={calcul.energie}
+        niveau={`Niveau ${calcul.niveau.actuel.rang} · ${calcul.niveau.actuel.nom}`}
+        sommeil={sommeil}
+        peutJouer={peutJouer}
+        guideVu={garde.guideVu}
+        onGuideVu={() => setGarde((g) => ({ ...g, guideVu: true }))}
+        rangsVus={garde.rangsVus}
+        onRangsVus={(r) => setGarde((g) => ({ ...g, rangsVus: r }))}
+        onChange={(c) => setGarde((g) => ({ ...g, cases: c.map((l) => l.join('')) }))}
+        peutAllerAuCours={(p) => matiereDu(p) !== null}
+        leconsPour={leconsPour}
+        onOuvrirLecon={ouvrirLecon}
+        onAllerAuCours={(p) => {
+          const m = matiereDu(p);
+          if (m) navigate(`/enfant/${childId}/matiere/${m}`);
+        }}
+        onPagePersonnage={() => navigate(`/enfant/${childId}/personnage`)}
+        lanternes={partNov}
+        lanternesVues={garde.lanternesVues ?? partNov}
+        onLanternesVues={(n) => setGarde((g) => (g.lanternesVues === n ? g : { ...g, lanternesVues: n }))}
+        decorations={garde.decorations}
+        placement={aPoser}
+        onPlacer={(p) => {
+          if (!aPoser) return;
+          if (!zoneOuverte(zoneDe(p), rangsNov)) return dire('Cette terre dort encore. Pose ton trésor sur une terre ouverte.');
+          const apres = poser(garde, p.x, p.y, aPoser);
+          if (apres === garde) return dire('Pose-le sur une case d’herbe ou de sable libre.');
+          setGarde(() => apres);
+          dire(`C’est posé : ${aPoser.nom} !`);
+          setAPoser(null);
+        }}
+        visiteur={
+          frere && persoFrere.calcul
+            ? {
+                nom: frere.first_name,
+                apparence: persoFrere.reglages.apparence,
+                equipement: persoFrere.calcul.porte,
+                energie: persoFrere.calcul.energie,
+                pos: frereEnDirect?.pos ?? (zoneOuverte('port', rangs) ? { x: 3, y: 10 } : { x: 1, y: 8 }),
+                enDirect: Boolean(frereEnDirect),
+                marche: frereEnDirect?.marche ?? false,
+                parole: frereEnDirect
+                  ? `${frere.first_name} est sur son île en ce moment ! Il marche ici comme chez lui. ` +
+                    paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi)
+                  : paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi),
+              }
+            : null
+        }
+        onAnnulerPlacement={() => setAPoser(null)}
+        marges={marges}
+        onBouge={bouger}
+      />
+
+      {/* En haut : sortir, et ce qu'il possède. */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <Link
           to={`/enfant/${childId}`}
-          className="grid min-h-[54px] min-w-[54px] place-items-center rounded-full border-2 border-line bg-white-warm text-kid font-black"
+          className="pointer-events-auto grid size-[54px] shrink-0 place-items-center rounded-full bg-white-warm/95 shadow-[var(--shadow-card)]"
           aria-label="Retour à mes leçons"
         >
-          ←
+          <Icone nom="retour" taille={30} />
         </Link>
-        <h1 className="text-kid-xl font-black">Mon île</h1>
+        <p className="flex min-h-[46px] items-center gap-1.5 rounded-full bg-white-warm/95 py-1 pl-2.5 pr-4 text-kid font-bold tabular-nums shadow-[var(--shadow-card)]" aria-label={`${cristaux} cristaux`}>
+          <Icone nom="cristal" taille={28} />
+          {cristaux}
+        </p>
+        <p className="flex min-h-[46px] items-center gap-1.5 rounded-full bg-white-warm/95 py-1 pl-2.5 pr-4 text-kid font-bold tabular-nums shadow-[var(--shadow-card)]" aria-label={`Temps de vidéo : ${min} minutes ${sec}`}>
+          <Icone nom="videos" taille={28} />
+          {min}:{sec}
+        </p>
+        {sommeil === 'eveillee' ? null : (
+          <p className="flex min-h-[46px] items-center gap-1.5 rounded-full bg-white-warm/95 py-1 pl-2.5 pr-2.5 text-kid-sm font-bold shadow-[var(--shadow-card)] sm:pr-4">
+            <Icone nom="lune" taille={26} />
+            <span className="sr-only sm:not-sr-only">{sommeil === 'somnolente' ? 'Ton île a sommeil' : 'Ton île dort'}</span>
+          </p>
+        )}
       </header>
 
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-[var(--radius-tile)] border border-line bg-white-warm px-3 py-2">
-        <p className="text-kid-sm font-black tabular-nums">💎 {cristaux}</p>
-        <p
-          className="text-kid-sm font-black tabular-nums"
-          style={{ color: restantes > 60 ? 'var(--color-leaf)' : 'var(--color-clay-dark)' }}
-          title="Ton temps de vidéo"
-        >
-          📺 {min}:{sec}
-        </p>
-        <p className="text-kid-xs font-bold text-ink-2">
-          {sommeil === 'eveillee' ? '☀️ Île éveillée' : sommeil === 'somnolente' ? '🌙 Île somnolente' : '💤 Île endormie'}
-        </p>
-      </div>
+      {/* Sous le pouce : en bas quand l'écran est debout, à droite quand il est couché. */}
+      <nav
+        aria-label="Que faire sur mon île"
+        className={
+          'absolute z-20 flex gap-1 rounded-[28px] bg-white-warm/95 p-1.5 shadow-[var(--shadow-card)] ' +
+          (paysage ? 'right-3 top-1/2 max-h-[calc(100%-1rem)] -translate-y-1/2 flex-col overflow-y-auto' : 'inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto max-w-lg')
+        }
+      >
+        {boutons.map((b) => (
+          <button
+            key={b.quoi}
+            type="button"
+            onClick={() => {
+              setAPoser(null);
+              setTiroir(b.quoi);
+            }}
+            className={
+              'relative grid min-w-0 flex-1 place-items-center content-center rounded-[22px] text-kid-xs font-bold leading-tight ' +
+              (paysage ? 'min-h-[62px] w-[78px] shrink-0 ' : 'min-h-[76px] ') +
+              (b.quoi === 'mission' ? 'bg-clay text-white-warm' : 'text-ink active:bg-sand')
+            }
+          >
+            <Icone nom={b.quoi as NomIcone} taille={paysage ? 34 : 38} />
+            {b.texte}
+            {b.nouveau ? (
+              <span className="absolute left-1/2 top-1.5 ml-3 size-4 rounded-full border-2 border-white-warm bg-gold">
+                <span className="sr-only">, quelque chose t’attend</span>
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </nav>
 
-      <div className="relative mt-3">
-        <Ile
-          cases={cases}
-          validees={validees}
-          cristaux={cristaux}
-          apparence={reglages.apparence}
-          equipement={calcul.porte}
-          energie={calcul.energie}
-          niveau={`Niveau ${calcul.niveau.actuel.rang} · ${calcul.niveau.actuel.nom}`}
-          sommeil={sommeil}
-          peutJouer={peutJouer}
-          guideVu={garde.guideVu}
-          onGuideVu={() => setGarde((g) => ({ ...g, guideVu: true }))}
-          rangsVus={garde.rangsVus}
-          onRangsVus={(r) => setGarde((g) => ({ ...g, rangsVus: r }))}
-          onChange={(c) => setGarde((g) => ({ ...g, cases: c.map((l) => l.join('')) }))}
-          peutAllerAuCours={(p) => matiereDu(p) !== null}
-          leconsPour={leconsPour}
-          onOuvrirLecon={ouvrirLecon}
-          onAllerAuCours={(p) => {
-            const m = matiereDu(p);
-            if (m) navigate(`/enfant/${childId}/matiere/${m}`);
-          }}
-          onPagePersonnage={() => navigate(`/enfant/${childId}/personnage`)}
-          lanternes={partNov}
-          lanternesVues={garde.lanternesVues ?? partNov}
-          onLanternesVues={(n) => setGarde((g) => (g.lanternesVues === n ? g : { ...g, lanternesVues: n }))}
-          decorations={garde.decorations}
-          placement={aPoser}
-          onPlacer={(p) => {
-            if (!aPoser) return;
-            if (!zoneOuverte(zoneDe(p), rangsNov)) return dire('Cette terre dort encore. Pose ton trésor sur une terre ouverte.');
-            const apres = poser(garde, p.x, p.y, aPoser);
-            if (apres === garde) return dire('Pose-le sur une case d’herbe ou de sable libre.');
-            setGarde(() => apres);
-            dire(`${aPoser.emoji} ${aPoser.nom} est posé sur ton île !`);
-            setAPoser(null);
-          }}
-          visiteur={
-            frere && persoFrere.calcul
-              ? {
-                  nom: frere.first_name,
-                  apparence: persoFrere.reglages.apparence,
-                  equipement: persoFrere.calcul.porte,
-                  energie: persoFrere.calcul.energie,
-                  pos: frereEnDirect?.pos ?? { x: 3, y: 10 },
-                  enDirect: Boolean(frereEnDirect),
-                  marche: frereEnDirect?.marche ?? false,
-                  parole: frereEnDirect
-                    ? `${frere.first_name} est sur son île en ce moment ! Il marche ici comme chez lui. ` +
-                      paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi)
-                    : paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi),
-                }
-              : null
+      {!peutJouer ? (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center overflow-y-auto p-4" style={{ paddingTop: marges.haut, paddingBottom: marges.bas + 8, paddingRight: marges.droite + 16 }}>
+          <div className="pointer-events-auto w-full max-w-sm rounded-[var(--radius-card)] bg-white-warm p-5 text-center shadow-[var(--shadow-card)]">
+            <p className="text-kid-lg font-bold">Ton île dort.</p>
+            <p className="mt-1 text-kid-sm font-medium text-ink-2">Rien n’est perdu : une séance de travail la réveille.</p>
+            <button
+              type="button"
+              onClick={() => (aFinir ? ouvrirLecon(aFinir.id) : navigate(`/enfant/${childId}`))}
+              className="mt-4 min-h-[60px] w-full rounded-full bg-clay px-5 py-2 text-kid font-bold leading-tight text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
+            >
+              {aFinir ? `Ouvrir « ${aFinir.title} »` : 'Aller à mes leçons'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {tiroir ? (
+        <Tiroir
+          titre={TITRES[tiroir]}
+          onFermer={() => setTiroir(null)}
+          pied={
+            tiroir === 'mission' && aFinir ? (
+              <BoutonPrincipal onClick={() => ouvrirLecon(aFinir.id)}>Ouvrir ma leçon</BoutonPrincipal>
+            ) : tiroir === 'bateau' ? (
+              <BoutonPrincipal onClick={() => navigate(`/enfant/${childId}/archipel`)}>Partir en bateau</BoutonPrincipal>
+            ) : null
           }
-          onBouge={(pos, marche) => setMonPas({ pos, marche })}
-        />
-        {!peutJouer ? (
-          <div className="absolute inset-0 z-30 grid place-items-center rounded-[var(--radius-card)] bg-ink/35 p-5 will-change-transform">
-            <div className="max-w-xs rounded-[var(--radius-card)] bg-white-warm p-4 text-center shadow-[var(--shadow-card)]">
-              <p className="text-kid font-black">
-                Ton île dort.
-              </p>
-              <p className="mt-1 text-kid-sm font-bold text-ink-2">Rien n’est perdu : une séance de travail la réveille.</p>
-              {aFinir ? (
-                <div className="text-left">
-                  <LeconAFinir lecon={aFinir} />
-                  <button
-                    type="button"
-                    onClick={() => ouvrirLecon(aFinir.id)}
-                    className="mt-3 grid min-h-[54px] w-full place-items-center rounded-full bg-clay px-4 text-kid-sm font-black text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
-                  >
-                    Ouvrir ma leçon ▶
-                  </button>
-                </div>
-              ) : (
-                <Link
-                  to={`/enfant/${childId}`}
-                  className="mt-3 grid min-h-[54px] place-items-center rounded-full bg-clay px-4 text-kid-sm font-black text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
-                >
-                  Aller à mes leçons
-                </Link>
-              )}
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      {aFinir ? (
-        <section className="mt-3 rounded-[var(--radius-card)] border-2 border-ink bg-white-warm p-3">
-          <p className="text-kid-xs font-black tracking-wide text-clay-dark">🎯 TA MISSION</p>
-          {mission ? (
-            <p className="text-kid-sm font-bold leading-snug">
-              Pour ouvrir <b>{mission.fiche.nom.toLowerCase()}</b>, il te faut le pouvoir{' '}
-              <b style={{ color: POUVOIRS.find((p) => p.cle === mission.fiche.pouvoir)!.couleur }}>
-                {nomAuRang(mission.fiche.pouvoir!, mission.fiche.rang)}
-              </b>
-              . Encore{' '}
-              {(() => {
-                const n = leconsPourLeRang(validees[mission.fiche.pouvoir!], mission.fiche.rang);
-                return n > 1 ? `${n} leçons` : 'une leçon';
-              })()}{' '}
-              à valider, sans aucune faute.
-            </p>
-          ) : (
-            <p className="text-kid-sm font-bold leading-snug">
-              {terreSuivante ? (
-                <>
-                  Ton île grandit avec tes cours de novembre ! Pour réveiller <b>{ZONES[terreSuivante].nom.toLowerCase()}</b>, allume encore{' '}
-                  <b>
-                    {lanternesPour(terreSuivante, lanternesTotal) - lanternes} lanterne{lanternesPour(terreSuivante, lanternesTotal) - lanternes > 1 ? 's' : ''}
-                  </b>{' '}
-                  : chaque cours de novembre validé en allume une.
-                </>
-              ) : (
-                'Ton île est toute ouverte. Finis tes cours pour la garder forte :'
-              )}
-            </p>
-          )}
-          <LeconAFinir lecon={aFinir} />
-          <button
-            type="button"
-            onClick={() => ouvrirLecon(aFinir.id)}
-            className="mt-3 grid min-h-[54px] w-full place-items-center rounded-full bg-clay px-4 text-kid-sm font-black text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
-          >
-            Ouvrir « {aFinir.title} » ▶
-          </button>
-        </section>
-      ) : null}
-
-      {/* L'archipel de novembre : toujours ouvert, il ne coûte pas de ticket — il mène aux cours. */}
-      <section className="mt-3 overflow-hidden rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(180deg,#dbeafe,#fff7ed)] p-3">
-        <p className="text-kid-xs font-black tracking-wide text-clay-dark">⛵ L’ARCHIPEL DE NOVEMBRE</p>
-        <p className="text-kid-sm font-bold leading-snug">
-          🏮 {lanternes} lanterne{lanternes > 1 ? 's' : ''} allumée{lanternes > 1 ? 's' : ''} sur {lanternesTotal}. Chaque îlot a son habitant et son trésor.
-        </p>
-        <div className="mt-2 h-3 overflow-hidden rounded-full bg-white-warm">
-          <div className="h-full rounded-full bg-gold" style={{ width: `${lanternesTotal ? Math.round((lanternes / lanternesTotal) * 100) : 0}%` }} />
-        </div>
-        <button
-          type="button"
-          onClick={() => navigate(`/enfant/${childId}/archipel`)}
-          className="mt-3 grid min-h-[54px] w-full place-items-center rounded-full bg-ink px-4 text-kid-sm font-black text-white-warm"
         >
-          Partir en bateau ▶
-        </button>
-      </section>
+          {tiroir === 'mission' && aFinir ? (
+            <>
+              {mission ? (
+                <p className="text-kid font-bold leading-snug">
+                  Pour ouvrir <b>{mission.fiche.nom.toLowerCase()}</b>, il te faut le pouvoir{' '}
+                  <b style={{ color: POUVOIRS.find((p) => p.cle === mission.fiche.pouvoir)!.encre }}>
+                    {nomAuRang(mission.fiche.pouvoir!, mission.fiche.rang)}
+                  </b>
+                  . Encore{' '}
+                  {(() => {
+                    const n = leconsPourLeRang(validees[mission.fiche.pouvoir!], mission.fiche.rang);
+                    return n > 1 ? `${n} leçons` : 'une leçon';
+                  })()}{' '}
+                  à valider, sans aucune faute.
+                </p>
+              ) : (
+                <p className="text-kid font-bold leading-snug">
+                  {terreSuivante ? (
+                    <>
+                      Ton île grandit avec tes cours de novembre ! Pour réveiller <b>{ZONES[terreSuivante].nom.toLowerCase()}</b>, allume encore{' '}
+                      <b>
+                        {lanternesPour(terreSuivante, lanternesTotal) - lanternes} lanterne{lanternesPour(terreSuivante, lanternesTotal) - lanternes > 1 ? 's' : ''}
+                      </b>{' '}
+                      : chaque cours de novembre validé en allume une.
+                    </>
+                  ) : (
+                    'Ton île est toute ouverte. Finis tes cours pour la garder forte :'
+                  )}
+                </p>
+              )}
+              <LeconAFinir lecon={aFinir} />
+            </>
+          ) : null}
 
-      {frere ? (
-        <section className="mt-3 rounded-[var(--radius-card)] border-2 border-line bg-white-warm p-3">
-          <p className="text-kid-xs font-black tracking-wide text-clay-dark">🤝 AVEC {frere.first_name.toUpperCase()}</p>
-          <p className="text-kid-sm font-bold leading-snug">
-            Ensemble, vous avez allumé <b>{defi.ensemble}</b> lanternes ({defi.miennes} à toi, {defi.siennes} à {frere.first_name}). Encore{' '}
-            <b>{defi.manque}</b>, et c’est la fête sur vos deux îles : un trésor pour chacun !
-          </p>
-          <div className="mt-2 h-3 overflow-hidden rounded-full bg-sand">
-            <div
-              className="h-full rounded-full bg-leaf"
-              style={{ width: `${Math.round(((defi.ensemble % 5) / 5) * 100)}%` }}
-            />
-          </div>
-          <p className="mt-1 text-kid-xs font-bold text-ink-2">{frereEnDirect
-              ? `${frere.first_name} est sur son île en ce moment : tu le vois marcher en direct !`
-              : `${frere.first_name} se promène sur ton île : touche-le pour lui parler.`}</p>
-        </section>
+          {tiroir === 'jeux' ? (
+            <div className="grid gap-2.5">
+              {!peutJouer ? <p className="text-kid-sm font-medium text-ink-2">Ton île dort : une séance de travail la réveille.</p> : null}
+              <Activite
+                icone="peche"
+                titre="Pêcher"
+                detail={pechesRestantes(garde) ? `Encore ${pechesRestantes(garde)} poissons aujourd’hui` : 'Les poissons dorment, reviens demain'}
+                actif={peutJouer && pechesRestantes(garde) > 0}
+                onClick={() => {
+                  setTiroir(null);
+                  setPecheOuverte(true);
+                }}
+              />
+              <Activite
+                icone="marche"
+                titre="Vendre au marché"
+                detail={seau ? `${poissonsAuSeau} → ${seau} cristaux` : 'Ton seau est vide : va pêcher'}
+                actif={peutJouer && seau > 0}
+                onClick={() => {
+                  const r = vendre(garde);
+                  setGarde(() => r.garde);
+                  setTiroir(null);
+                  dire(`Mama Ngo t’achète ta pêche : +${r.gain} cristaux !`);
+                }}
+              />
+              <Activite
+                icone="recolte"
+                titre="Récolter"
+                detail={champs === 0 ? 'Plante un champ d’abord' : recolteFaite ? 'Déjà fait aujourd’hui' : `${champs} champ${champs > 1 ? 's' : ''} prêt${champs > 1 ? 's' : ''}`}
+                actif={aRecolter}
+                onClick={() => {
+                  const r = recolter(garde, jour);
+                  setGarde(() => r.garde);
+                  setTiroir(null);
+                  dire(`Tu récoltes ${r.gain} panier${r.gain > 1 ? 's' : ''} de maïs : +${r.gain} cristaux !`);
+                }}
+              />
+            </div>
+          ) : null}
+
+          {tiroir === 'tresors' ? (
+            tresors.length === 0 ? (
+              <>
+                <p className="text-kid font-medium leading-snug">Allume toutes les lanternes d’un îlot de l’archipel : son habitant t’offre un trésor à poser sur ton île.</p>
+                <button type="button" onClick={() => navigate(`/enfant/${childId}/archipel`)} className="mt-4 min-h-[60px] w-full rounded-full border-2 border-line px-5 text-kid font-bold">
+                  Voir l’archipel
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-kid-sm font-medium text-ink-2">Choisis un trésor, puis touche ton île pour le poser.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  {tresors.map((t) => (
+                    <button
+                      key={t.cle}
+                      type="button"
+                      disabled={!peutJouer}
+                      onClick={() => {
+                        setAPoser(t);
+                        setTiroir(null);
+                      }}
+                      className="grid justify-items-center gap-1 rounded-[var(--radius-tile)] bg-sand p-3 text-center text-kid-xs font-bold leading-tight disabled:opacity-50"
+                    >
+                      <svg viewBox="-30 -64 60 76" className="h-20 w-full" aria-hidden="true">
+                        <TresorPose cle={t.cle} emoji={t.emoji} />
+                      </svg>
+                      {t.nom.charAt(0).toUpperCase() + t.nom.slice(1)}
+                      {poses.has(t.cle) ? <span className="font-medium text-ink-2">Posé</span> : null}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )
+          ) : null}
+
+          {tiroir === 'bateau' ? (
+            <>
+              <p className="flex items-center gap-2 text-kid font-bold">
+                <Icone nom="lanterne" taille={36} />
+                {lanternes} lanterne{lanternes > 1 ? 's' : ''} allumée{lanternes > 1 ? 's' : ''} sur {lanternesTotal}
+              </p>
+              <Jauge part={lanternesTotal ? lanternes / lanternesTotal : 0} couleur="bg-gold" />
+              <p className="mt-2 text-kid-sm font-medium leading-snug">Chaque îlot a son habitant et son trésor. Un cours de novembre validé allume une lanterne.</p>
+              {frere ? (
+                <div className="mt-5 rounded-[var(--radius-tile)] bg-sand p-4">
+                  <p className="text-kid font-bold">Avec {frere.first_name}</p>
+                  <p className="mt-1 text-kid-sm font-medium leading-snug">
+                    Ensemble, vous avez allumé <b>{defi.ensemble}</b> lanternes ({defi.miennes} à toi, {defi.siennes} à {frere.first_name}). {texteDuDefi(defi)}
+                  </p>
+                  {defi.fini ? null : (
+                    <Jauge
+                      part={(defi.ensemble - (defi.prochainPalier - PALIER_DES_FRERES)) / PALIER_DES_FRERES}
+                      couleur="bg-leaf"
+                      nom={`Prochaine fête : ${defi.ensemble} lanternes sur ${defi.prochainPalier}`}
+                    />
+                  )}
+                  <p className="mt-2 text-kid-sm font-medium text-ink-2">
+                    {frereEnDirect
+                      ? `${frere.first_name} est sur son île en ce moment : tu le vois marcher en direct !`
+                      : `${frere.first_name} se promène sur ton île : touche-le pour lui parler.`}
+                  </p>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+
+          {tiroir === 'videos' ? <MesVideos videos={videos} peutRegarder={peutRegarder} min={min} sec={sec} onLecture={setVideoJoue} /> : null}
+        </Tiroir>
       ) : null}
 
-      <section className="mt-3 rounded-[var(--radius-card)] border-2 border-line bg-white-warm p-3">
-        <p className="text-kid-xs font-black tracking-wide text-clay-dark">🎒 MES ACTIVITÉS</p>
-        {!peutJouer ? <p className="text-kid-xs font-bold text-ink-2">Ton île dort : une séance de travail la réveille.</p> : null}
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={!peutJouer || pechesRestantes(garde) === 0}
-            onClick={() => setPecheOuverte(true)}
-            className="min-h-[64px] rounded-[var(--radius-tile)] border-2 border-line bg-[#e0f2fe] px-2 text-kid-sm font-black disabled:opacity-50"
-          >
-            🎣 Pêcher
-            <span className="block text-kid-xs font-bold text-ink-2">encore {pechesRestantes(garde)} aujourd’hui</span>
-          </button>
-          <button
-            type="button"
-            disabled={!peutJouer || seau === 0}
-            onClick={() => {
-              const r = vendre(garde);
-              setGarde(() => r.garde);
-              dire(`Mama Ngo t’achète ta pêche : +${r.gain} 💎 !`);
-            }}
-            className="min-h-[64px] rounded-[var(--radius-tile)] border-2 border-line bg-[#fef3c7] px-2 text-kid-sm font-black disabled:opacity-50"
-          >
-            🧺 Vendre au marché
-            <span className="block text-kid-xs font-bold text-ink-2">{seau ? `${poissonsAuSeau} → ${seau} 💎` : 'seau vide'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!peutJouer || champs === 0 || garde.recolteLe === jour}
-            onClick={() => {
-              const r = recolter(garde, jour);
-              setGarde(() => r.garde);
-              dire(`Tu récoltes ${r.gain} panier${r.gain > 1 ? 's' : ''} de maïs : +${r.gain} 💎 !`);
-            }}
-            className="min-h-[64px] rounded-[var(--radius-tile)] border-2 border-line bg-[#dcfce7] px-2 text-kid-sm font-black disabled:opacity-50"
-          >
-            🌽 Récolter
-            <span className="block text-kid-xs font-bold text-ink-2">
-              {champs === 0 ? 'plante un champ d’abord' : garde.recolteLe === jour ? 'déjà fait aujourd’hui' : `${champs} champ${champs > 1 ? 's' : ''} prêt${champs > 1 ? 's' : ''}`}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/enfant/${childId}/archipel`)}
-            className="min-h-[64px] rounded-[var(--radius-tile)] border-2 border-line bg-[#ede9fe] px-2 text-kid-sm font-black disabled:opacity-50"
-          >
-            🏮 Rencontrer les habitants
-            <span className="block text-kid-xs font-bold text-ink-2">dans l’archipel</span>
-          </button>
-        </div>
-
-        <p className="mt-3 text-kid-xs font-black tracking-wide text-clay-dark">🎁 MES TRÉSORS</p>
-        {tresors.length === 0 ? (
-          <p className="text-kid-xs font-bold text-ink-2">
-            Allume toutes les lanternes d’un îlot de l’archipel : son habitant t’offre un trésor à poser sur ton île.
-          </p>
-        ) : (
-          <>
-            <div className="mt-1 flex flex-wrap gap-2">
-              {tresors.map((t) => {
-                const pose = (garde.decorations ?? []).some((d) => d.cle === t.cle);
-                return (
-                  <button
-                    key={t.cle}
-                    type="button"
-                    disabled={!peutJouer}
-                    onClick={() => setAPoser(aPoser?.cle === t.cle ? null : t)}
-                    className={
-                      'min-h-[48px] rounded-full border-2 px-3 text-kid-xs font-black disabled:opacity-50 ' +
-                      (aPoser?.cle === t.cle ? 'border-clay bg-clay/15' : 'border-line bg-white-warm')
-                    }
-                  >
-                    {t.emoji} {t.nom}
-                    {pose ? ' ✓' : ''}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1 text-kid-xs font-bold text-ink-2">
-              {aPoser ? `Touche une case d’herbe sur ton île pour poser ${aPoser.nom}.` : 'Choisis un trésor, puis touche ton île pour le poser.'}
-            </p>
-          </>
-        )}
-      </section>
+      {fetes.length > 0 && frere ? (
+        <FeteDesFreres
+          frere={frere.first_name}
+          defi={defi}
+          fetes={fetes}
+          onVu={() => setGarde((g) => ({ ...g, paliersVus: { mois: MOIS_EN_PRIORITE, n: Math.max(defi.paliers, fetesVuesCeMois) } }))}
+        />
+      ) : null}
 
       {annonce ? (
-        <div className="fixed inset-x-0 bottom-6 z-40 mx-auto w-[min(92vw,24rem)] rounded-full border-2 border-ink bg-white-warm px-4 py-3 text-center text-kid-sm font-black shadow-[var(--shadow-card)]">
+        <p
+          role="status"
+          className="ile-monte pointer-events-none absolute z-30 mx-auto w-fit max-w-[min(92vw,26rem)] rounded-[var(--radius-card)] bg-ink px-5 py-3 text-center text-kid-sm font-bold leading-snug text-white-warm shadow-[var(--shadow-card)]"
+          style={{ left: 12, right: marges.droite + 12, top: marges.haut }}
+        >
           {annonce}
-        </div>
+        </p>
       ) : null}
 
       {pecheOuverte ? (
@@ -565,8 +643,33 @@ export default function MonIle() {
           onFermer={() => setPecheOuverte(false)}
         />
       ) : null}
-
-      <MesVideos videos={videosDe(enfant.data?.first_name)} peutRegarder={peutRegarder} min={min} sec={sec} onLecture={setVideoJoue} />
     </main>
+  );
+}
+
+function Jauge({ part, couleur, nom }: { part: number; couleur: string; nom?: string }) {
+  return (
+    <div className="mt-2 h-4 overflow-hidden rounded-full bg-line" role={nom ? 'img' : undefined} aria-label={nom}>
+      <div className={'h-full rounded-full ' + couleur} style={{ width: `${Math.round(part * 100)}%` }} />
+    </div>
+  );
+}
+
+function Activite({ icone, titre, detail, actif, onClick }: { icone: NomIcone; titre: string; detail: string; actif: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={!actif}
+      onClick={onClick}
+      className="flex min-h-[84px] items-center gap-4 rounded-[var(--radius-tile)] bg-sand px-4 py-3 text-left disabled:bg-paper"
+    >
+      <span className={actif ? '' : 'opacity-50'}>
+        <Icone nom={icone} taille={50} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-kid font-bold leading-tight">{titre}</span>
+        <span className="block text-kid-sm font-medium leading-snug text-ink-2">{detail}</span>
+      </span>
+    </button>
   );
 }

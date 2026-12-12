@@ -30,11 +30,11 @@
 
 export type Pouvoir = 'batisseur' | 'parole' | 'mainVerte' | 'explorateur';
 
-export const POUVOIRS: Array<{ cle: Pouvoir; nom: string; matieres: string; fait: string; couleur: string }> = [
-  { cle: 'batisseur', nom: 'Bâtisseur', matieres: 'Maths, informatique', fait: 'bâtir des ponts et des maisons', couleur: '#f59e0b' },
-  { cle: 'parole', nom: 'Parole magique', matieres: 'Français, anglais', fait: 'ouvrir les portes à mots et parler aux habitants', couleur: '#8b5cf6' },
-  { cle: 'mainVerte', nom: 'Main verte', matieres: 'Sciences, agropastoral, métiers', fait: 'ouvrir les fourrés et faire pousser les champs', couleur: '#16a34a' },
-  { cle: 'explorateur', nom: 'Explorateur', matieres: 'Histoire, géographie, éducation civique', fait: 'lever le brouillard sur la carte', couleur: '#0ea5e9' },
+export const POUVOIRS: Array<{ cle: Pouvoir; nom: string; matieres: string; fait: string; couleur: string; /** La même teinte, assez foncée pour s'écrire sur du blanc. */ encre: string }> = [
+  { cle: 'batisseur', nom: 'Bâtisseur', matieres: 'Maths, informatique', fait: 'bâtir des ponts et des maisons', couleur: '#f59e0b', encre: '#7a3e00' },
+  { cle: 'parole', nom: 'Parole magique', matieres: 'Français, anglais', fait: 'ouvrir les portes à mots et parler aux habitants', couleur: '#8b5cf6', encre: '#5521b0' },
+  { cle: 'mainVerte', nom: 'Main verte', matieres: 'Sciences, agropastoral, métiers', fait: 'ouvrir les fourrés et faire pousser les champs', couleur: '#16a34a', encre: '#0b5527' },
+  { cle: 'explorateur', nom: 'Explorateur', matieres: 'Histoire, géographie, éducation civique', fait: 'lever le brouillard sur la carte', couleur: '#0ea5e9', encre: '#07496e' },
 ];
 
 /** Leçons validées qu'il faut pour chaque rang : 1 ouvre, 3 renforce, 6 fait maître. */
@@ -634,6 +634,11 @@ export type IleGardee = {
   cristauxBonus?: number;
   /** Les lanternes de novembre déjà fêtées sur l'île. */
   lanternesVues?: number;
+  /**
+   * Les fêtes des frères déjà vues, pour le mois du défi : chacune se montre
+   * une fois, et son trésor reste. Un autre mois repart de zéro.
+   */
+  paliersVus?: { mois: string; n: number };
 };
 
 export type Decoration = { x: number; y: number; cle: string; emoji: string };
@@ -678,6 +683,10 @@ export function ileGardeeValide(brut: unknown): IleGardee | null {
     recolteLe: typeof g.recolteLe === 'string' ? g.recolteLe : '',
     cristauxBonus: Number.isInteger(g.cristauxBonus) && g.cristauxBonus! >= 0 ? g.cristauxBonus : 0,
     lanternesVues: Number.isInteger(g.lanternesVues) && g.lanternesVues! >= 0 ? g.lanternesVues : undefined,
+    paliersVus:
+      g.paliersVus && typeof g.paliersVus.mois === 'string' && Number.isInteger(g.paliersVus.n) && g.paliersVus.n >= 0
+        ? { mois: g.paliersVus.mois, n: g.paliersVus.n }
+        : undefined,
   };
 }
 

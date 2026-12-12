@@ -45,7 +45,7 @@ export const HABITANTS: Record<Pouvoir | 'autre', Habitant> = {
     couleur: '#f59e0b',
   },
   parole: {
-    nom: 'Papa Ewodo',
+    nom: 'Papa Plume',
     metier: 'le conteur',
     emoji: '👴🏾',
     tresor: { cle: 'tambour', nom: 'le tambour parleur', emoji: '🥁' },
@@ -149,12 +149,15 @@ export function tresorsGagnes<L extends LeconAGuider>(ilots: Ilot<L>[], paliersD
     const rang = n > 2 ? ` n°${n - 1}` : '';
     t.push({ ...i.habitant.tresor, cle, nom: i.habitant.tresor.nom + rang });
   }
-  for (let p = 1; p <= paliersDesFreres; p++) {
-    const tr = TRESORS_DES_FRERES[(p - 1) % TRESORS_DES_FRERES.length](p);
-    const tour = Math.ceil(p / TRESORS_DES_FRERES.length);
-    t.push(tour > 1 ? { ...tr, nom: `${tr.nom} n°${tour}` } : tr);
-  }
+  for (let p = 1; p <= paliersDesFreres; p++) t.push(tresorDuPalier(p));
   return t;
+}
+
+/** Le trésor que la fête n°p donne à chacun des frères. */
+export function tresorDuPalier(p: number): Tresor {
+  const tr = TRESORS_DES_FRERES[(p - 1) % TRESORS_DES_FRERES.length](p);
+  const tour = Math.ceil(p / TRESORS_DES_FRERES.length);
+  return tour > 1 ? { ...tr, nom: `${tr.nom} n°${tour}` } : tr;
 }
 
 // ── Le défi des frères ──────────────────────────────────────────────────────
@@ -173,21 +176,69 @@ export type DefiDesFreres = {
   miennes: number;
   siennes: number;
   ensemble: number;
-  /** Paliers déjà atteints ensemble : chacun vaut un trésor sur chaque île. */
+  /** Paliers déjà atteints ensemble : chacun vaut une fête et un trésor sur chaque île. */
   paliers: number;
   prochainPalier: number;
   manque: number;
+  /** Toutes les lanternes du mois, des deux îles : au-delà, pas de fête possible. */
+  possibles: number;
+  /** La prochaine fête ne peut plus venir : il ne reste pas assez de lanternes ce mois-ci. */
+  fini: boolean;
 };
 
-export function defiDesFreres(miennes: number, siennes: number): DefiDesFreres {
+/**
+ * Le défi des frères : toutes les cinq lanternes allumées à deux, une fête.
+ *
+ * Le message ne doit jamais tourner en rond. Il disait « Encore 5, et c'est
+ * la fête » juste après chaque palier, sans fête : les enfants croyaient que
+ * le défi revenait au début. Il compte maintenant les fêtes gagnées, et dit
+ * quand le mois n'a plus assez de lanternes pour en promettre une.
+ */
+export function defiDesFreres(miennes: number, siennes: number, possibles = Infinity): DefiDesFreres {
   const ensemble = miennes + siennes;
   const paliers = Math.floor(ensemble / PALIER_DES_FRERES);
   const prochainPalier = (paliers + 1) * PALIER_DES_FRERES;
-  return { miennes, siennes, ensemble, paliers, prochainPalier, manque: prochainPalier - ensemble };
+  return {
+    miennes,
+    siennes,
+    ensemble,
+    paliers,
+    prochainPalier,
+    manque: prochainPalier - ensemble,
+    possibles,
+    fini: prochainPalier > possibles,
+  };
+}
+
+const s = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+/** Où en est le défi, en une phrase pour l'enfant. `nous` : « vous » sur sa page, « on » dans la bouche du frère. */
+export function texteDuDefi(defi: DefiDesFreres, nous: 'vous' | 'on' = 'vous'): string {
+  const gagnees = defi.paliers === 0 ? '' : `Déjà ${s(defi.paliers, 'fête')} gagnée${defi.paliers > 1 ? 's' : ''} ensemble ! `;
+  if (defi.fini) {
+    const reste = defi.possibles - defi.ensemble;
+    return reste <= 0
+      ? `${gagnees}Toutes les lanternes de novembre sont allumées : bravo à tous les deux !`
+      : `${gagnees}Il reste ${s(reste, 'lanterne')} de novembre : pas assez pour une autre fête, mais chacune compte !`;
+  }
+  const fete = nous === 'vous' ? 'la fête sur vos deux îles' : 'la fête sur nos deux îles';
+  return defi.paliers === 0
+    ? `Encore ${s(defi.manque, 'lanterne')}, et c’est ${fete} : un trésor pour chacun !`
+    : `${gagnees}Prochaine fête à ${defi.prochainPalier} lanternes : encore ${defi.manque}.`;
 }
 
 /** Ce que le frère dit en visite sur l'île : son mois, et un mot pour l'autre. */
 export function paroleDuFrere(nom: string, siennes: number, total: number, defi: DefiDesFreres): string {
   const fait = total === 0 ? 'Je n’ai pas de cours de novembre.' : `J’ai allumé ${siennes} lanterne${siennes > 1 ? 's' : ''} sur ${total} dans l’archipel.`;
-  return `${nom} : « ${fait} Ensemble on en a ${defi.ensemble}. Encore ${defi.manque}, et c’est la fête sur nos deux îles ! »`;
+  return `${nom} : « ${fait} Ensemble on en a ${defi.ensemble}. ${texteDuDefi(defi, 'on')} »`;
+}
+
+/**
+ * Les fêtes à montrer en arrivant sur l'île : celles gagnées depuis la
+ * dernière vue. Chacune se fête une fois ; une lanterne perdue puis
+ * rallumée ne refait pas la fête.
+ */
+export function fetesAMontrer(paliers: number, paliersVus: { mois: string; n: number } | undefined, mois = MOIS_EN_PRIORITE): number[] {
+  const vus = paliersVus?.mois === mois ? paliersVus.n : 0;
+  return Array.from({ length: Math.max(0, paliers - vus) }, (_, i) => vus + i + 1);
 }
