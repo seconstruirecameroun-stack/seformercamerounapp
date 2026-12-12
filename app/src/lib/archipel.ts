@@ -1,14 +1,18 @@
 /**
- * L'archipel de novembre : la suite de l'île, quand l'île est ouverte.
+ * L'archipel : la suite de l'île, quand l'île est ouverte.
  *
  * POURQUOI. BRAYNE a ouvert presque toute son île alors que des cours de
  * novembre restaient à valider : les pouvoirs se gagnent avec N'IMPORTE
  * quelle leçon, donc l'île ne poussait plus vers les cours qui comptent
- * pour la composition. L'archipel, lui, ne parle QUE de novembre :
+ * pour la composition. L'archipel, lui, ne parle que des cours du mois,
+ * depuis novembre 2026 :
  *
- *   UN ÎLOT PAR MATIÈRE, UNE LANTERNE PAR LEÇON. Chaque leçon de novembre
+ *   UN ÎLOT PAR MATIÈRE, UNE LANTERNE PAR LEÇON. Chaque leçon du mois
  *   validée allume sa lanterne. L'îlot entier allumé, son habitant offre
  *   son trésor, que l'enfant pose ensuite sur son île.
+ *
+ *   LES MOIS S'AJOUTENT. Décembre a ses îlots à côté de ceux de novembre :
+ *   rien de ce qui est gagné ne se perd quand le mois change.
  *
  *   DES HABITANTS. Chaque îlot a quelqu'un à rencontrer, qui parle de la
  *   leçon à faire en la nommant, et qui se réjouit quand elle est faite.
@@ -22,7 +26,8 @@
  *
  * Tout ici est pur, et vérifié par archipel.verif.ts.
  */
-import { MOIS_EN_PRIORITE, leconsAFinir, pouvoirDeLaMatiere, type LeconAGuider, type Pouvoir } from './ile';
+import { deMois } from './mois';
+import { PREMIER_MOIS, leconsAFinir, pouvoirDeLaMatiere, type LeconAGuider, type Pouvoir } from './ile';
 
 export type Habitant = {
   nom: string;
@@ -75,10 +80,12 @@ export const HABITANTS: Record<Pouvoir | 'autre', Habitant> = {
 };
 
 export type Ilot<L extends LeconAGuider> = {
+  /** « 2026-12 » : le mois de ses cours. */
+  mois: string;
   matiere: string;
   pouvoir: Pouvoir | null;
   habitant: Habitant;
-  /** Les leçons de novembre de la matière, dans l'ordre des cours. */
+  /** Les leçons du mois de la matière, dans l'ordre des cours. */
   lecons: L[];
   allumees: number;
   /** La leçon à faire maintenant : la plus près d'être validée. */
@@ -94,7 +101,7 @@ const parDate = (a: { date: string | null }, b: { date: string | null }) => (a.d
  * que l'enfant a le plus à faire. Deux matières du même pouvoir ont chacune
  * leur îlot, avec le même habitant — le pouvoir dit qui l'habite.
  */
-export function ilotsDuMois<L extends LeconAGuider>(lecons: L[], mois = MOIS_EN_PRIORITE): Ilot<L>[] {
+export function ilotsDuMois<L extends LeconAGuider>(lecons: L[], mois: string): Ilot<L>[] {
   const parMatiere = new Map<string, L[]>();
   for (const l of lecons) {
     if (!(l.date ?? '').startsWith(mois) || l.etapeTotal <= 0) continue;
@@ -108,9 +115,10 @@ export function ilotsDuMois<L extends LeconAGuider>(lecons: L[], mois = MOIS_EN_
     const allumees = triees.filter((l) => l.validee).length;
     const prochaine = leconsAFinir(triees, null, mois)[0] ?? null;
     ilots.push({
+      mois,
       matiere,
       pouvoir,
-      habitant: HABITANTS[pouvoir ?? 'autre'],
+      habitant: habitantDuMois(HABITANTS[pouvoir ?? 'autre'], mois),
       lecons: triees,
       allumees,
       prochaine,
@@ -123,6 +131,31 @@ export function ilotsDuMois<L extends LeconAGuider>(lecons: L[], mois = MOIS_EN_
       a.allumees / a.lecons.length - b.allumees / b.lecons.length ||
       a.matiere.localeCompare(b.matiere),
   );
+}
+
+/**
+ * Le même habitant offre un trésor de plus chaque mois. Ceux du premier mois
+ * gardent leur clé : des enfants les ont déjà posés sur leur île.
+ */
+function habitantDuMois(h: Habitant, mois: string): Habitant {
+  if (mois === PREMIER_MOIS) return h;
+  return { ...h, tresor: { ...h.tresor, cle: `${h.tresor.cle}-${mois}`, nom: `${h.tresor.nom} ${deMois(mois)}` } };
+}
+
+/** Tous les îlots, du mois en cours au premier mois. `aujourdhui` : « 2026-12-12 ». */
+export function ilotsDeLArchipel<L extends LeconAGuider>(lecons: L[], aujourdhui: string): Ilot<L>[] {
+  const mois = new Set(lecons.map((l) => (l.date ?? '').slice(0, 7)).filter((m) => m >= PREMIER_MOIS && m <= aujourdhui.slice(0, 7)));
+  return [...mois].sort().reverse().flatMap((m) => ilotsDuMois(lecons, m));
+}
+
+/**
+ * Sur combien de lanternes se comptent les terres à réveiller : celles du
+ * premier mois. Les lanternes des mois suivants aident à les réveiller, mais
+ * de nouveaux cours ne font jamais retomber une terre sous la mer.
+ */
+export function lanternesDesTerres<L extends LeconAGuider>(ilots: Ilot<L>[]): number {
+  const compte = (l: Ilot<L>[]) => l.reduce((t, i) => t + i.lecons.length, 0);
+  return compte(ilots.filter((i) => i.mois === PREMIER_MOIS)) || compte(ilots);
 }
 
 /** Ce que l'habitant dit, selon où en est son îlot. */
@@ -180,9 +213,9 @@ export type DefiDesFreres = {
   paliers: number;
   prochainPalier: number;
   manque: number;
-  /** Toutes les lanternes du mois, des deux îles : au-delà, pas de fête possible. */
+  /** Toutes les lanternes, des deux îles : au-delà, pas de fête possible. */
   possibles: number;
-  /** La prochaine fête ne peut plus venir : il ne reste pas assez de lanternes ce mois-ci. */
+  /** La prochaine fête ne peut plus venir : il ne reste pas assez de lanternes. */
   fini: boolean;
 };
 
@@ -218,8 +251,8 @@ export function texteDuDefi(defi: DefiDesFreres, nous: 'vous' | 'on' = 'vous'): 
   if (defi.fini) {
     const reste = defi.possibles - defi.ensemble;
     return reste <= 0
-      ? `${gagnees}Toutes les lanternes de novembre sont allumées : bravo à tous les deux !`
-      : `${gagnees}Il reste ${s(reste, 'lanterne')} de novembre : pas assez pour une autre fête, mais chacune compte !`;
+      ? `${gagnees}Toutes les lanternes sont allumées : bravo à tous les deux !`
+      : `${gagnees}Il reste ${s(reste, 'lanterne')} : pas assez pour une autre fête, mais chacune compte !`;
   }
   const fete = nous === 'vous' ? 'la fête sur vos deux îles' : 'la fête sur nos deux îles';
   return defi.paliers === 0
@@ -229,7 +262,7 @@ export function texteDuDefi(defi: DefiDesFreres, nous: 'vous' | 'on' = 'vous'): 
 
 /** Ce que le frère dit en visite sur l'île : son mois, et un mot pour l'autre. */
 export function paroleDuFrere(nom: string, siennes: number, total: number, defi: DefiDesFreres): string {
-  const fait = total === 0 ? 'Je n’ai pas de cours de novembre.' : `J’ai allumé ${siennes} lanterne${siennes > 1 ? 's' : ''} sur ${total} dans l’archipel.`;
+  const fait = total === 0 ? 'Je n’ai pas encore de lanterne.' : `J’ai allumé ${siennes} lanterne${siennes > 1 ? 's' : ''} sur ${total} dans l’archipel.`;
   return `${nom} : « ${fait} Ensemble on en a ${defi.ensemble}. ${texteDuDefi(defi, 'on')} »`;
 }
 
@@ -238,7 +271,7 @@ export function paroleDuFrere(nom: string, siennes: number, total: number, defi:
  * dernière vue. Chacune se fête une fois ; une lanterne perdue puis
  * rallumée ne refait pas la fête.
  */
-export function fetesAMontrer(paliers: number, paliersVus: { mois: string; n: number } | undefined, mois = MOIS_EN_PRIORITE): number[] {
+export function fetesAMontrer(paliers: number, paliersVus: { mois: string; n: number } | undefined, mois = PREMIER_MOIS): number[] {
   const vus = paliersVus?.mois === mois ? paliersVus.n : 0;
   return Array.from({ length: Math.max(0, paliers - vus) }, (_, i) => vus + i + 1);
 }

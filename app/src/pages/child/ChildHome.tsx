@@ -1,25 +1,20 @@
-import CartePersonnage from '../../components/avatar/CartePersonnage';
-import Palmares from '../../components/epreuve/Palmares';
-import CompositionsDuMois from '../../components/epreuve/CompositionsDuMois';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../../lib/supabase';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import { PALIERS } from '../../lib/paliers';
 import { phraseDAccueil } from '../../lib/jeu';
 import type { Serie } from '../../lib/jeu';
 import CarteMatiere from '../../components/CarteMatiere';
 import CarteLecon from '../../components/CarteLecon';
-import type { Autocollant, MatiereResume, LeconResume } from '../../lib/dashboard';
-import { grouperEnAlbums, grouperParMois } from '../../lib/rangement';
+import type { MatiereResume, LeconResume } from '../../lib/dashboard';
+import { grouperParMois } from '../../lib/rangement';
 import Illustration from '../../components/Illustration';
 import Mascotte from '../../components/jeu/Mascotte';
 import type { Humeur } from '../../components/jeu/Mascotte';
-import { AnneauObjectif, BandeRang, Flamme } from '../../components/jeu/Compteurs';
-import { Quetes, Trophees } from '../../components/jeu/Quetes';
-import Duel from '../../components/jeu/Duel';
-import { chargerDuel } from '../../lib/duel';
-import { compositionsDeLEnfant } from '../../lib/composition';
+import { AnneauObjectif } from '../../components/jeu/Compteurs';
+import { Quetes } from '../../components/jeu/Quetes';
+import EnTeteEnfant, { useEnfant } from '../../components/EnTeteEnfant';
+import Onglets from '../../components/Onglets';
 import { ErrorNote, Loading } from '../../components/ui';
 
 const JOURS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
@@ -78,120 +73,6 @@ function Semaine({ jours, serie }: { jours: string[]; serie: Serie }) {
         })}
       </ol>
     </div>
-  );
-}
-
-/**
- * La collection, rangée en albums.
- *
- * Elle était une seule grille de deux cents images : trente rangées
- * qu-aucun enfant ne parcourt. Un album par matière, replié, montre d-un
- * coup d-oeil où on en est partout, et s-ouvre sur celui qu-on veut.
- *
- * Les albums sont repliés par défaut, sauf s-il n-y en a qu-un : plier une
- * seule section n-économise rien et ajoute un clic.
- */
-function Album({ album, seul }: { album: ReturnType<typeof grouperEnAlbums>[number]; seul: boolean }) {
-  const complet = album.gagnes === album.total;
-  return (
-    <details open={seul} className="rounded-[var(--radius-card)] border border-line bg-white-warm/80">
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3">
-        <span
-          aria-hidden="true"
-          className="h-8 w-1.5 shrink-0 rounded-full"
-          style={{ backgroundColor: album.couleur ?? 'var(--color-clay)' }}
-        />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-2">
-            <span className="truncate text-kid-sm font-extrabold">
-              {album.titre}
-              {complet ? <span aria-label="album complet"> 🏅</span> : null}
-            </span>
-            <span className="shrink-0 text-kid-xs font-black tabular-nums text-muted">
-              {album.gagnes}/{album.total}
-            </span>
-          </span>
-          <span className="mt-1 block h-2 overflow-hidden rounded-full bg-line">
-            <span
-              className="block h-full rounded-full transition-[width] duration-700"
-              style={{
-                width: `${Math.round((album.gagnes / Math.max(1, album.total)) * 100)}%`,
-                backgroundColor: album.couleur ?? 'var(--color-gold)',
-              }}
-            />
-          </span>
-        </span>
-      </summary>
-      <ul className="grid grid-cols-4 gap-2 px-4 pb-4 sm:grid-cols-6">
-        {album.images.map((a) => (
-          <li key={a.notionId}>
-            <div
-              title={a.statement}
-              className={
-                'relative aspect-square overflow-hidden rounded-2xl border-2 ' +
-                (a.acquis ? 'border-gold bg-white-warm' : 'border-line bg-line/40')
-              }
-            >
-              <Illustration
-                cle={a.illustration}
-                forme="objet"
-                alt={a.acquis ? a.statement : ''}
-                className={
-                  'h-full w-full object-cover transition ' +
-                  (a.acquis ? '' : 'opacity-35 grayscale')
-                }
-              />
-              {!a.acquis ? (
-                <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
-                  <span className="grid h-7 w-7 place-items-center rounded-full bg-white-warm/90 text-kid-sm font-black text-ink-2">
-                    ?
-                  </span>
-                </span>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-function Collection({
-  autocollants,
-  matieres,
-}: {
-  autocollants: Autocollant[];
-  matieres: MatiereResume[];
-}) {
-  const avec = autocollants.filter((a) => a.illustration);
-  if (avec.length === 0) return null;
-  const gagnes = avec.filter((a) => a.acquis).length;
-  const reste = avec.length - gagnes;
-  const albums = grouperEnAlbums(autocollants, matieres);
-
-  return (
-    <section>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-kid-lg font-extrabold">Ma collection</h2>
-        <span className="text-kid-sm font-bold text-muted">
-          {gagnes} sur {avec.length}
-        </span>
-      </div>
-      <p className="mt-1 text-kid-sm text-muted">
-        {/* Dire ce qui manque, et à quelle condition : « gagne-les en jouant »
-            n'apprend pas à l'enfant comment on les gagne. */}
-        {gagnes === 0
-          ? 'Monte une leçon jusqu’à l’étape 3 pour gagner ta première image.'
-          : reste === 0
-            ? 'Collection complète. Bravo !'
-            : `Encore ${reste} image${reste > 1 ? 's' : ''} à trouver.`}
-      </p>
-      <div className="mt-3 grid gap-2">
-        {albums.map((album) => (
-          <Album key={album.matiereId ?? 'autres'} album={album} seul={albums.length === 1} />
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -269,42 +150,23 @@ function MesLecons({
   );
 }
 
+/**
+ * L'espace École : ce qu'il y a à faire maintenant, les missions du jour et
+ * les leçons. Le reste vit dans les autres espaces (voir Onglets) et dans Ma
+ * case : empilé ici, l'enfant ne voyait jamais le bas de la page.
+ */
 export default function ChildHome() {
   const { childId } = useParams<{ childId: string }>();
   // La vue des leçons tient dans l-ancre : le bouton arrière la retrouve,
   // et un parent peut envoyer le lien de la vue chronologique.
   const parDate = useLocation().hash === '#date';
 
-  const enfant = useQuery({
-    queryKey: ['child', childId],
-    enabled: Boolean(childId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('children')
-        .select('id, first_name, avatar')
-        .eq('id', childId!)
-        .single();
-      if (error) throw error;
-      return data;
-    },
-  });
+  const enfant = useEnfant(childId);
 
   const bord = useQuery({
     queryKey: ['tableau', childId],
     enabled: Boolean(childId),
     queryFn: () => chargerTableauDeBord(childId!),
-  });
-
-  const duel = useQuery({
-    queryKey: ['duel', childId],
-    enabled: Boolean(childId),
-    queryFn: () => chargerDuel(childId!),
-  });
-
-  const compositions = useQuery({
-    queryKey: ['compositions', childId],
-    enabled: Boolean(childId),
-    queryFn: () => compositionsDeLEnfant(childId!),
   });
 
   if (enfant.isLoading || bord.isLoading) return <Loading />;
@@ -333,140 +195,40 @@ export default function ChildHome() {
         : 'content';
 
   return (
-    <main className="enfant ciel min-h-screen pb-12">
+    <main className="enfant ciel min-h-dvh">
       {/* grid-cols-1 vaut minmax(0, 1fr) : sans lui la colonne prend la
           largeur du plus large de ses enfants, et un en-tête trop garni
-          (prénom, flamme, cible, 28 710 étoiles) poussait TOUTE la page de
+          (prénom, flamme, cible, 28 710 K-Points) poussait TOUTE la page de
           vingt pixels hors d-un écran de 375. */}
       <div className="mx-auto grid max-w-2xl grid-cols-1 gap-4 px-4 pt-4 sm:px-6">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          {/* Le prénom cède la place aux compteurs : c-est lui qui se
-              raccourcit, pas l-écran qui s-élargit. */}
-          <Link
-            to="/"
-            className="flex max-w-full min-w-0 items-center gap-2 rounded-full bg-white-warm/80 py-1.5 pr-3 pl-1.5 text-kid-sm font-bold sm:pr-4"
-          >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-lilac text-base">
-              {enfant.data?.avatar ?? prenom.slice(0, 1).toUpperCase()}
-            </span>
-            <span className="truncate">{prenom}</span>
-          </Link>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <Flamme serie={d.serie} />
-            {/* Les séries sans faute enchaînées, à côté de celle des jours :
-                la flamme dit qu-il revient, la cible dit qu-il réussit. */}
-            {d.serieManches > 0 ? (
-              <span
-                className="flex items-center gap-1.5 rounded-full bg-leaf/30 px-3 py-2 text-kid-sm font-black"
-                title={`${d.serieManches} série${d.serieManches > 1 ? 's' : ''} sans faute de suite`}
-              >
-                <span aria-hidden="true">🎯</span>
-                {d.serieManches}
-              </span>
-            ) : null}
-            <span className="flex items-center gap-1.5 rounded-full bg-gold/35 px-3 py-2 text-kid-sm font-black tabular-nums sm:px-4">
-              <span aria-hidden="true">★</span>
-              {d.points}
-            </span>
-          </div>
-        </header>
+        <EnTeteEnfant childId={childId!} bord={d} />
 
-        {/* Son personnage, la première chose qu'il voit : son niveau, son
-            énergie, et le prochain objet que sa séance peut lui rapporter. */}
-        {childId ? <CartePersonnage childId={childId} /> : null}
-
-        {/* Son île : la pause qu'il gagne en travaillant, avec les pouvoirs
-            de ses leçons validées. */}
-        {childId ? (
-          <Link
-            to={`/enfant/${childId}/ile`}
-            className="monte flex min-h-[72px] items-center gap-3 rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(135deg,var(--color-sky),var(--color-mint))] px-4 py-3"
-          >
-            <svg viewBox="-30 -22 60 40" className="h-12 w-16 shrink-0" aria-hidden>
-              <polygon points="0,-12 28,2 0,16 -28,2" fill="#f3dfae" />
-              <polygon points="0,-12 28,2 0,16 -28,2" fill="#a9d98b" transform="scale(0.62) translate(6 -2)" />
-              <rect x={-2} y={-16} width={3} height={10} fill="#8a5a33" />
-              <circle cx={-0.5} cy={-18} r={6} fill="#4caf50" />
-              <rect x={8} y={-6} width={8} height={7} fill="#d9b48a" />
-              <polygon points="7,-6 12,-11 17,-6" fill="#b4442f" />
-            </svg>
-            <div className="min-w-0 flex-1">
-              <p className="text-kid font-black leading-tight">Mon île</p>
-              <p className="text-kid-sm font-bold leading-tight text-ink-2">Joue avec les pouvoirs de tes leçons</p>
-            </div>
-            <span aria-hidden className="text-kid-lg font-black">→</span>
-          </Link>
-        ) : null}
-
-        {/* La grande aventure : chaque barrière est une question de novembre,
-            et les frères comparent jusqu'où ils sont allés. */}
-        {childId ? (
-          <Link
-            to={`/enfant/${childId}/aventure`}
-            className="monte flex min-h-[72px] items-center gap-3 rounded-[var(--radius-card)] border-2 border-ink bg-[linear-gradient(135deg,#fde68a,#fdba74)] px-4 py-3"
-          >
-            <span aria-hidden className="grid h-12 w-16 shrink-0 place-items-center text-[34px]">🏃🏾</span>
-            <div className="min-w-0 flex-1">
-              <p className="text-kid font-black leading-tight">La grande aventure</p>
-              <p className="text-kid-sm font-bold leading-tight text-ink-2">Saute, réponds, va le plus loin !</p>
-            </div>
-            <span aria-hidden className="text-kid-lg font-black">→</span>
-          </Link>
-        ) : null}
-
-        {/* Niba parle en premier : c'est lui qui donne la raison de jouer
-            aujourd'hui, avant même de montrer quelle leçon. */}
-        <section className="monte flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-white-warm/85 px-4 py-3">
-          <Mascotte humeur={humeur} taille={72} className="shrink-0" />
-          <div className="min-w-0">
-            <p className="text-kid-base leading-tight font-black text-balance">{accueil.titre}</p>
-            <p className="mt-0.5 text-kid-sm text-muted">{accueil.sous}</p>
-          </div>
-        </section>
-
+        {/* À faire maintenant : une seule grande carte, en haut. */}
         {prochaine ? (
           <Link
             to={`/enfant/${childId}/lecon/${prochaine.id}`}
-            className="tuile relative block overflow-hidden rounded-[var(--radius-card)] shadow-[var(--shadow-card)]"
+            className="tuile block overflow-hidden rounded-[var(--radius-card)] bg-sky shadow-[var(--shadow-card)]"
           >
-            <Illustration
-              cle={prochaine.illustration}
-              forme="scene"
-              alt=""
-              priorite
-              className="h-44 w-full object-cover sm:h-56"
-            />
-            {/* La marge à droite réserve la place du gros bouton rond : sans elle,
-                le texte passait dessous sur un écran de téléphone. */}
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 via-ink/45 to-transparent px-5 pt-14 pr-20 pb-4">
-              <p className="text-kid-xs font-black tracking-widest text-gold uppercase">
-                {!prochaine.etapeTerminee
-                  ? `Étape ${prochaine.etape} · ${PALIERS[prochaine.etape - 1]?.nom ?? ''}`
-                  : d.duesTotal > 0
-                    ? 'Ta mission du jour'
-                    : 'Tout est à jour'}
+            <Illustration cle={prochaine.illustration} forme="scene" alt="" priorite className="h-40 w-full object-cover sm:h-56" />
+            <div className="p-4">
+              <p className="text-kid-sm">
+                À faire maintenant
+                {!prochaine.etapeTerminee ? ` · ${PALIERS[prochaine.etape - 1]?.nom ?? ''}` : ''}
               </p>
-              <h1
-                className={
-                  'line-clamp-2 leading-tight font-black text-white-warm text-balance ' +
-                  (prochaine.title.length > 28 ? 'text-kid-lg' : 'text-kid-2xl')
-                }
-              >
+              <h1 className={'mt-0.5 line-clamp-3 leading-tight font-bold text-balance ' + (prochaine.title.length > 28 ? 'text-kid-lg' : 'text-kid-xl')}>
                 {prochaine.title}
               </h1>
-              <p className="mt-1 text-kid-sm font-bold text-white-warm/90">
+              <p className="mt-1 text-kid-sm">
                 {!prochaine.etapeTerminee
-                  ? `Encore ${prochaine.etapeTotal - prochaine.etapeFaites} ${
-                      prochaine.etapeTotal - prochaine.etapeFaites > 1 ? 'questions' : 'question'
-                    } pour l’étape ${prochaine.etape + 1}`
+                  ? `Encore ${prochaine.etapeTotal - prochaine.etapeFaites} question${prochaine.etapeTotal - prochaine.etapeFaites > 1 ? 's' : ''} pour finir l’étape`
                   : d.duesTotal > 0
-                    ? `${d.duesTotal} à revoir`
-                    : 'Rejoue quand tu veux'}
+                    ? `${d.duesTotal} question${d.duesTotal > 1 ? 's' : ''} à revoir`
+                    : 'Tout est à jour. Rejoue quand tu veux !'}
               </p>
+              <span className="mt-3 grid min-h-[60px] place-items-center rounded-full bg-clay px-5 text-kid font-bold text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]">
+                {prochaine.etapeTerminee && d.duesTotal === 0 ? 'Rejouer' : 'Continuer'}
+              </span>
             </div>
-            <span className="absolute right-4 bottom-4 grid h-12 w-12 place-items-center rounded-full bg-clay text-xl text-white-warm shadow-[0_3px_0_var(--color-clay-dark)]">
-              ▶
-            </span>
           </Link>
         ) : (
           <section className="rounded-[var(--radius-card)] border border-line bg-white-warm p-6 text-center">
@@ -476,15 +238,14 @@ export default function ChildHome() {
           </section>
         )}
 
-        {/* Les compositions du mois passent AVANT l'objectif du jour et avant
-            les leçons : ce sont des épreuves datées, pas des révisions qu'on
-            peut remettre à demain. Elles se rangent par mois, comme à l'école,
-            et le mois fini devient le bulletin. */}
-        {compositions.data && childId ? (
-          <CompositionsDuMois childId={childId} compositions={compositions.data} />
-        ) : null}
-
-        {compositions.data ? <Palmares compositions={compositions.data} /> : null}
+        {/* Niba donne la raison de jouer aujourd'hui. */}
+        <section className="monte flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-white-warm/85 px-4 py-3">
+          <Mascotte humeur={humeur} taille={72} className="shrink-0" />
+          <div className="min-w-0">
+            <p className="text-kid-base leading-tight font-black text-balance">{accueil.titre}</p>
+            <p className="mt-0.5 text-kid-sm text-muted">{accueil.sous}</p>
+          </div>
+        </section>
 
         {/* L'objectif et la semaine dans la même carte : ce sont deux façons de
             regarder la même habitude, aujourd'hui et sur sept jours. */}
@@ -496,7 +257,7 @@ export default function ChildHome() {
               <p className="mt-0.5 text-kid-sm text-muted">
                 {d.objectif.atteint
                   ? 'Atteint ! Tout le reste est du bonus.'
-                  : `Encore ${d.objectif.cible - d.objectif.gagnees} étoiles.`}
+                  : `Encore ${d.objectif.cible - d.objectif.gagnees} K-Points.`}
               </p>
             </div>
           </div>
@@ -505,13 +266,7 @@ export default function ChildHome() {
           </div>
         </section>
 
-        {duel.data ? <Duel duel={duel.data} childId={childId!} /> : null}
-
         <Quetes quetes={d.quetes} />
-
-        <section className="rounded-[var(--radius-card)] border border-line bg-white-warm/80 px-4 py-3">
-          <BandeRang rang={d.rang} />
-        </section>
 
         {/* Avec une seule leçon, cette liste répéterait la carte du dessus.
             Elle n'apparaît qu'à partir de la deuxième. */}
@@ -523,11 +278,8 @@ export default function ChildHome() {
             parDate={parDate}
           />
         ) : null}
-
-        <Collection autocollants={d.autocollants} matieres={d.matieres} />
-
-        <Trophees trophees={d.trophees} />
       </div>
+      <Onglets childId={childId!} ici="ecole" />
     </main>
   );
 }

@@ -9,12 +9,13 @@ import PersonnageIle from '../../components/ile/PersonnageIle';
 import { LeconAFinir, jourDuCours } from '../../components/ile/DialoguesIle';
 import { Arbre, Bateau, Habitant, Icone, Lanterne, TresorPose } from '../../components/ile/Dessins';
 import Tiroir, { BoutonPrincipal } from '../../components/ile/Tiroir';
-import { defiDesFreres, ilotsDuMois, paroleDHabitant, texteDuDefi, type Ilot } from '../../lib/archipel';
+import { defiDesFreres, ilotsDeLArchipel, lanternesDesTerres, paroleDHabitant, texteDuDefi, type Ilot } from '../../lib/archipel';
 import { TERRES_DE_NOVEMBRE, ZONES, lanternesPour, type LeconAGuider, type Pouvoir, type Zone } from '../../lib/ile';
+import { deMois } from '../../lib/mois';
 import { jouerSon } from '../../lib/sons';
 
 /**
- * L'archipel de novembre : un îlot par matière, une lanterne par cours.
+ * L'archipel : mois par mois, un îlot par matière, une lanterne par cours.
  *
  * Il ne coûte pas de ticket : il ne se joue pas, il mène aux cours. Chaque
  * habitant nomme la leçon à faire, et un bouton y mène ; la liste de toutes
@@ -41,8 +42,8 @@ export default function Archipel() {
   const { calcul, reglages } = usePersonnage(childId);
 
   const lecons = bord.data?.lecons ?? [];
-  const ilots = useMemo(() => ilotsDuMois(lecons), [lecons]);
-  const ilotsFrere = useMemo(() => ilotsDuMois(bordFrere.data?.lecons ?? []), [bordFrere.data]);
+  const ilots = useMemo(() => ilotsDeLArchipel(lecons, new Date().toISOString()), [lecons]);
+  const ilotsFrere = useMemo(() => ilotsDeLArchipel(bordFrere.data?.lecons ?? [], new Date().toISOString()), [bordFrere.data]);
 
   if (bord.error) return <main className="mx-auto max-w-md p-4"><ErrorNote error={bord.error} /></main>;
   if (!bord.data) return <Loading label="Le bateau part vers l’archipel…" />;
@@ -54,7 +55,11 @@ export default function Archipel() {
     ilotsFrere.reduce((t, i) => t + i.allumees, 0),
     total + ilotsFrere.reduce((t, i) => t + i.lecons.length, 0),
   );
-  const terre = TERRES_DE_NOVEMBRE.find((z) => lanternesPour(z, total) > allumees) ?? null;
+  const base = lanternesDesTerres(ilots);
+  const terre = TERRES_DE_NOVEMBRE.find((z) => lanternesPour(z, base) > allumees) ?? null;
+  const mois = [...new Set(ilots.map((i) => i.mois))];
+  // Un seul bouton plein dans la page : le premier îlot où il reste à faire.
+  const premier = ilots.find((i) => i.prochaine);
   const ouvrir = (id: string) => navigate(`/enfant/${childId}/lecon/${id}`);
 
   return (
@@ -67,7 +72,7 @@ export default function Archipel() {
           <Link to={`/enfant/${childId}/ile`} className="grid size-[54px] shrink-0 place-items-center rounded-full bg-white-warm/95 shadow-[var(--shadow-card)]" aria-label="Retour à mon île">
             <Icone nom="retour" taille={30} />
           </Link>
-          <h1 className="text-kid-lg font-bold leading-tight">L’archipel de novembre</h1>
+          <h1 className="text-kid-lg font-bold leading-tight">L’archipel</h1>
         </div>
       </header>
 
@@ -83,7 +88,7 @@ export default function Archipel() {
             </div>
             <p className="mt-2 text-kid-sm font-medium leading-snug">
               {terre
-                ? `Encore ${lanternesPour(terre, total) - allumees}, et ${ZONES[terre].nom.toLowerCase()} sort de la mer sur ton île !`
+                ? `Encore ${lanternesPour(terre, base) - allumees}, et ${ZONES[terre].nom.toLowerCase()} sort de la mer sur ton île !`
                 : 'Toutes les terres de ton île sont sorties de la mer !'}
             </p>
           </div>
@@ -98,23 +103,36 @@ export default function Archipel() {
         </section>
 
         {ilots.length === 0 ? (
-          <p className="mt-6 text-center text-kid font-medium">Pas encore de cours de novembre ici. Demande à ton parent d’ajouter tes leçons du mois.</p>
+          <p className="mt-6 text-center text-kid font-medium">Pas encore de cours ici. Demande à ton parent d’ajouter tes leçons du mois.</p>
         ) : null}
 
-        <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {ilots.map((i, n) => (
-            <IlotVue
-              key={i.matiere}
-              ilot={i}
-              premier={n === 0}
-              onAllumer={(l) => {
-                jouerSon('etape');
-                setChoisie(l);
-              }}
-              onListe={() => setListe(i)}
-            />
-          ))}
-        </div>
+        {mois.map((m) => {
+          const siens = ilots.filter((i) => i.mois === m);
+          return (
+            <section key={m} className="mt-7">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <h2 className="text-kid-lg font-bold">Les îlots {deMois(m)}</h2>
+                <p className="text-kid-sm font-bold tabular-nums text-ink-2">
+                  {siens.reduce((t, i) => t + i.allumees, 0)} / {siens.reduce((t, i) => t + i.lecons.length, 0)} lanternes
+                </p>
+              </div>
+              <div className="mt-3 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                {siens.map((i) => (
+                  <IlotVue
+                    key={i.matiere}
+                    ilot={i}
+                    premier={i === premier}
+                    onAllumer={(l) => {
+                      jouerSon('etape');
+                      setChoisie(l);
+                    }}
+                    onListe={() => setListe(i)}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
       </div>
 
       {choisie ? (
@@ -136,7 +154,7 @@ export default function Archipel() {
           )}
         </Tiroir>
       ) : liste ? (
-        <Tiroir key={liste.matiere} titre={liste.matiere} onFermer={() => setListe(null)}>
+        <Tiroir key={liste.mois + liste.matiere} titre={liste.matiere} onFermer={() => setListe(null)}>
           <p className="text-kid-sm font-medium text-ink-2">
             {liste.allumees} lanterne{liste.allumees > 1 ? 's' : ''} allumée{liste.allumees > 1 ? 's' : ''} sur {liste.lecons.length}
           </p>
@@ -217,7 +235,7 @@ function IlotVue<L extends LeconAGuider>({ ilot, premier, onAllumer, onListe }: 
       <Scene ilot={ilot} />
       <div className="flex flex-1 flex-col p-5 pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="min-w-0 text-kid-lg font-bold leading-tight">{ilot.matiere}</h2>
+          <h3 className="min-w-0 text-kid-lg font-bold leading-tight">{ilot.matiere}</h3>
           <p className="shrink-0 text-kid font-bold tabular-nums text-ink-2">
             {ilot.allumees} / {ilot.lecons.length}
           </p>

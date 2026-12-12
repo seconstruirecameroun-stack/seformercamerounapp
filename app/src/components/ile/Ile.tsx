@@ -245,7 +245,7 @@ export default function Ile(props: Props) {
       setEffet({ p: ENTREES[neuve], n: Date.now() });
       setEmergee({ zone: neuve, n: Date.now() });
       setRegard(ecran(ENTREES[neuve]));
-      setMessage(`Tes lanternes de novembre ont réveillé ${ZONES[neuve].nom.toLowerCase()} ! Elle sort de la mer. Va voir.`);
+      setMessage(`Tes lanternes ont réveillé ${ZONES[neuve].nom.toLowerCase()} ! Elle sort de la mer. Va voir.`);
       jouerSon('fete');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -774,7 +774,7 @@ function Etincelles() {
 function accueil(r: Rangs): string {
   const z = prochaineZone(r);
   if (z) return 'Touche une case pour marcher. ' + ZONES[z].indice;
-  // Les pouvoirs ont tout ouvert : ce sont les cours de novembre qui font grandir l'île.
+  // Les pouvoirs ont tout ouvert : ce sont les lanternes de l'archipel qui font grandir l'île.
   const terre = TERRES_DE_NOVEMBRE.find((t) => !zoneOuverte(t, r));
   return terre ? 'Ton île grandit encore ! ' + ZONES[terre].indice : 'Toute l’île est à toi ! Bâtis, plante, pêche, explore.';
 }

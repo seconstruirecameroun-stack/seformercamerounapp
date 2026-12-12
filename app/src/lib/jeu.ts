@@ -227,7 +227,7 @@ const CATALOGUE: Array<{
   },
   {
     id: 'etoiles',
-    texte: 'Gagne 60 étoiles',
+    texte: 'Gagne 60 K-Points',
     icone: 'etoile',
     cible: 60,
     mesure: (c) => c.etoilesDuJour,
@@ -310,7 +310,7 @@ export function trophees(e: EtatJeu): Trophee[] {
     ['serie-3', 'Trois jours', 'Jouer 3 jours de suite', 'flamme', e.serie >= 3],
     ['serie-7', 'Une semaine', 'Jouer 7 jours de suite', 'flamme', e.serie >= 7],
     ['serie-30', 'Un mois entier', 'Jouer 30 jours de suite', 'flamme', e.serie >= 30],
-    ['mille', 'Mille étoiles', 'Gagner 1 000 étoiles', 'etoile', e.etoiles >= 1000],
+    ['mille', 'Mille K-Points', 'Gagner 1 000 K-Points', 'etoile', e.etoiles >= 1000],
     ['defi', 'Défi parfait', '5 bonnes réponses d’affilée au chrono', 'chrono', e.meilleureSerieDefi >= 5],
   ];
   return liste.map(([id, nom, condition, icone, obtenu]) => ({
@@ -352,7 +352,7 @@ export function phraseDAccueil(a: {
   }
   if (objectif.gagnees > 0) {
     return {
-      titre: `Plus que ${objectif.cible - objectif.gagnees} étoiles`,
+      titre: `Plus que ${objectif.cible - objectif.gagnees} K-Points`,
       sous: 'Et l’objectif du jour est à toi.',
     };
   }

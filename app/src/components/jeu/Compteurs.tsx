@@ -94,11 +94,11 @@ export function BandeRang({ rang }: { rang: EtatRang }) {
         className="h-12 w-12 shrink-0 rounded-full object-cover"
       />
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="truncate text-kid-sm font-extrabold">{rang.rang.nom}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <p className="text-kid-sm font-extrabold">{rang.rang.nom}</p>
           {rang.suivant ? (
             <p className="shrink-0 text-kid-xs font-bold text-muted">
-              encore {rang.reste} ★
+              encore {rang.reste} K-Points
             </p>
           ) : (
             <p className="shrink-0 text-kid-xs font-bold text-gold">rang maximum</p>

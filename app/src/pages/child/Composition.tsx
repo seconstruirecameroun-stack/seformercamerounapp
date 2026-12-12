@@ -455,7 +455,7 @@ export default function Composition() {
 
         <button
           type="button"
-          onClick={() => navigate(`/enfant/${childId}`)}
+          onClick={() => navigate(`/enfant/${childId}/compo`)}
           className="mt-5 min-h-12 w-full rounded-full bg-ink px-4 py-3 text-kid-sm font-black text-white-warm"
         >
           Revenir chez moi

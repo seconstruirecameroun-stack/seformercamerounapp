@@ -2,7 +2,7 @@ import {
   NOMS_DE_RANG,
   POUVOIRS,
   cheminDeValidation,
-  duMoisEnPriorite,
+  estRecent,
   leconsPourLeRang,
   manquePourRangSuivant,
   nomAuRang,
@@ -10,6 +10,7 @@ import {
   type Pouvoir,
   type Rangs,
 } from '../../lib/ile';
+import { deMois } from '../../lib/mois';
 import type { Apparence } from '../avatar/apparence';
 import PersonnageIle, { type Equipement } from './PersonnageIle';
 
@@ -101,14 +102,14 @@ export function jourDuCours(date: string | null): string | null {
 
 /**
  * La leçon à finir, nommée, avec ce qu'il y reste à faire étape par étape.
- * Un cours de novembre porte son étiquette : c'est lui qui passe d'abord.
+ * Un cours récent porte son étiquette : c'est lui qui passe d'abord.
  */
 export function LeconAFinir({ lecon }: { lecon: LeconAGuider }) {
   const jour = jourDuCours(lecon.date);
   return (
     <div className="mt-2 rounded-[var(--radius-tile)] bg-sand p-3">
-      {duMoisEnPriorite(lecon) ? (
-        <p className="inline-block rounded-full bg-white-warm px-3 py-0.5 text-kid-xs font-black text-clay-dark">Cours de novembre : à finir d’abord</p>
+      {estRecent(lecon) ? (
+        <p className="inline-block rounded-full bg-white-warm px-3 py-0.5 text-kid-xs font-black text-clay-dark">Cours {deMois(lecon.date)} : à finir d’abord</p>
       ) : null}
       <p className="mt-1 text-kid-sm font-black leading-snug">« {lecon.title} »</p>
       <p className="text-kid-xs font-bold text-ink-2">

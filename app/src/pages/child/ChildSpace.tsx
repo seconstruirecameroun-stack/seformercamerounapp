@@ -1,3 +1,4 @@
+import KPoints from '../../components/jeu/KPoints';
 import { toutLire } from '../../lib/toutLire';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -631,10 +632,10 @@ function Etape({
               </p>
               {gagnee ? (
                 <p className="grimpe mt-3 text-kid-lg font-black text-gold">
-                  +{pointsManche(s.questions.length)} ★
+                  +{pointsManche(s.questions.length)} K-Points
                 </p>
               ) : consolation > 0 ? (
-                <p className="grimpe mt-3 text-kid-lg font-black text-gold">+{consolation} ★</p>
+                <p className="grimpe mt-3 text-kid-lg font-black text-gold">+{consolation} K-Points</p>
               ) : null}
             </div>
             <div className="px-6 py-6">
@@ -670,7 +671,7 @@ function Etape({
     // Le butin dit la même chose que l'ancien récapitulatif. La différence
     // tient au geste : l'enfant ouvre, au lieu de lire ce qui est déjà là.
     const butin: Butin[] = [
-      { icone: '★', texte: `+${gagnes} étoiles` },
+      { icone: 'K', texte: `+${gagnes} K-Points` },
       ...(revelees.length > 0
         ? [
             {
@@ -1256,7 +1257,7 @@ function Etape({
             {file[0].texte}
             {file[0].points > 0 ? (
               <span className="grimpe mt-3 block text-kid-lg font-black text-gold">
-                +{file[0].points} ★
+                +{file[0].points} K-Points
               </span>
             ) : null}
           </Popup>
@@ -1434,10 +1435,7 @@ export default function ChildSpace() {
                 {serie.data}
               </span>
             ) : null}
-            <span className="flex items-center gap-1.5 rounded-full bg-gold/35 px-4 py-2 text-kid-sm font-black">
-              <span aria-hidden="true">★</span>
-              {points.data ?? 0}
-            </span>
+            <KPoints nombre={points.data ?? 0} />
           </div>
         </header>
 

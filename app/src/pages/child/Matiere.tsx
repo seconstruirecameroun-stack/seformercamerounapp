@@ -4,6 +4,8 @@ import { chargerTableauDeBord } from '../../lib/dashboard';
 import CarteLecon from '../../components/CarteLecon';
 import { grouperParChapitre } from '../../lib/rangement';
 import Illustration from '../../components/Illustration';
+import KPoints from '../../components/jeu/KPoints';
+import Onglets from '../../components/Onglets';
 import { ErrorNote, Loading } from '../../components/ui';
 
 /**
@@ -32,7 +34,7 @@ export default function Matiere() {
   const couleur = matiere?.couleur ?? 'var(--color-clay)';
 
   return (
-    <main className="enfant ciel min-h-screen pb-12">
+    <main className="enfant ciel min-h-dvh">
       <div className="mx-auto grid max-w-2xl grid-cols-1 gap-4 px-4 pt-4 sm:px-6">
         <header className="flex items-center justify-between gap-3">
           <Link
@@ -42,10 +44,7 @@ export default function Matiere() {
             <span aria-hidden="true">←</span>
             Mes matières
           </Link>
-          <span className="flex items-center gap-1.5 rounded-full bg-gold/35 px-4 py-2 text-kid-sm font-black">
-            <span aria-hidden="true">★</span>
-            {d.points}
-          </span>
+          <KPoints nombre={d.points} />
         </header>
 
         <section
@@ -104,6 +103,7 @@ export default function Matiere() {
           ))
         )}
       </div>
+      <Onglets childId={childId!} ici="ecole" />
     </main>
   );
 }

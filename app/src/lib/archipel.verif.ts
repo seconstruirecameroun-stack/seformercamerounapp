@@ -1,4 +1,4 @@
-import { defiDesFreres, fetesAMontrer, ilotsDuMois, paroleDHabitant, paroleDuFrere, texteDuDefi, tresorsGagnes } from './archipel';
+import { defiDesFreres, fetesAMontrer, ilotsDeLArchipel, ilotsDuMois, lanternesDesTerres, paroleDHabitant, paroleDuFrere, texteDuDefi, tresorsGagnes } from './archipel';
 
 let fautes = 0;
 const ok = (nom: string, v: boolean) => {
@@ -20,7 +20,7 @@ const lecons = [
   L({ id: 'vide', date: '2026-11-15', etapeTotal: 0 }),
   L({ id: 'tp', matiere: 'Travaux pratiques', date: '2026-11-05' }),
 ];
-const ilots = ilotsDuMois(lecons);
+const ilots = ilotsDuMois(lecons, '2026-11');
 
 ok('un îlot par matière de novembre', ilots.map((i) => i.matiere).sort().join(',') === 'Histoire-Géographie,Mathématiques,Travaux pratiques');
 ok('octobre et les leçons sans question restent dehors', !ilots.some((i) => i.lecons.some((l) => l.id === 'oct' || l.id === 'vide')));
@@ -47,7 +47,7 @@ ok('le frère dit « nos » îles', texteDuDefi(defiDesFreres(1, 1), 'on').inclu
 const presque = defiDesFreres(10, 20, 33);
 ok('plus assez de lanternes pour une fête : on ne la promet pas', presque.fini && texteDuDefi(presque).includes('Il reste 3 lanternes') && !texteDuDefi(presque).includes('Prochaine fête'));
 const tout = defiDesFreres(13, 20, 33);
-ok('tout est allumé : bravo', tout.fini && texteDuDefi(tout).includes('Toutes les lanternes de novembre sont allumées'));
+ok('tout est allumé : bravo', tout.fini && texteDuDefi(tout).includes('Toutes les lanternes sont allumées'));
 ok('sans total connu, le défi reste ouvert', !defiDesFreres(10, 20).fini);
 
 // La fête se montre une fois par palier.
@@ -56,6 +56,23 @@ ok('déjà vues : rien', fetesAMontrer(6, { mois: '2026-11', n: 6 }, '2026-11').
 ok('une nouvelle : elle seule', fetesAMontrer(7, { mois: '2026-11', n: 6 }, '2026-11').join() === '7');
 ok('une lanterne éteinte puis rallumée ne refait pas la fête', fetesAMontrer(5, { mois: '2026-11', n: 6 }, '2026-11').length === 0);
 ok('un autre mois repart de zéro', fetesAMontrer(1, { mois: '2026-11', n: 6 }, '2026-12').join() === '1');
+
+// Décembre s'ajoute à novembre, sans rien reprendre.
+const deux = [
+  ...lecons,
+  L({ id: 'd1', date: '2026-12-02', validee: true }),
+  L({ id: 'd2', matiere: 'Histoire-Géographie', date: '2026-12-03' }),
+  L({ id: 'jan', date: '2027-01-05' }),
+];
+const seul = ilotsDeLArchipel(lecons, '2026-11-30');
+const avec = ilotsDeLArchipel(deux, '2026-12-12');
+ok('décembre d’abord, puis novembre ; octobre et janvier dehors', avec.map((i) => i.mois.slice(5)).join() === '12,12,11,11,11');
+ok('les îlots de novembre ne changent pas', JSON.stringify(avec.filter((i) => i.mois === '2026-11')) === JSON.stringify(seul));
+const cles = (i: typeof avec) => tresorsGagnes(i, 1).map((t) => t.cle);
+ok('les trésors de novembre gardent leur clé, décembre en ajoute', cles(seul).join() === 'statue,feu-1' && cles(avec).join() === 'etal-2026-12,statue,feu-1');
+ok('le trésor de décembre porte son mois', tresorsGagnes(avec, 0)[0].nom === 'l’étal du marché de décembre');
+ok('de nouveaux cours n’endorment pas une terre', lanternesDesTerres(avec) === lanternesDesTerres(seul));
+ok('sans cours de novembre, les terres comptent décembre', lanternesDesTerres(ilotsDeLArchipel(deux.slice(-3), '2026-12-12')) === 2);
 
 console.log(fautes ? `\n${fautes} faute(s).` : '\nArchipel : tout est juste.');
 if (fautes) throw new Error(`${fautes} faute(s)`);

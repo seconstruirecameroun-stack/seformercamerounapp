@@ -16,14 +16,14 @@ import MesVideos from '../../components/ile/MesVideos';
 import { videosDe } from '../../lib/videosDePause';
 import Peche from '../../components/ile/Peche';
 import { ecrireIleEnBase, fusionner, lireIleEnBase } from '../../lib/ileEnBase';
-import { PALIER_DES_FRERES, defiDesFreres, fetesAMontrer, ilotsDuMois, paroleDuFrere, texteDuDefi, tresorsGagnes, type Tresor } from '../../lib/archipel';
+import { PALIER_DES_FRERES, defiDesFreres, fetesAMontrer, ilotsDeLArchipel, lanternesDesTerres, paroleDuFrere, texteDuDefi, tresorsGagnes, type Tresor } from '../../lib/archipel';
 import FeteDesFreres from '../../components/ile/FeteDesFreres';
 import { POISSONS, champsDe, pecher, pechesRestantes, poser, recolter, valeurDuSeau, vendre } from '../../lib/activites';
 import {
   CARTE,
   DEPART as DEPART_ILE,
   ILE_ARRIVEE,
-  MOIS_EN_PRIORITE,
+  PREMIER_MOIS,
   ORDRE_DES_ZONES,
   POUVOIRS,
   ZONES,
@@ -86,7 +86,7 @@ const TITRES: Record<QuelTiroir, string> = {
   mission: 'Ta mission',
   jeux: 'Mes activités',
   tresors: 'Mes trésors',
-  bateau: 'L’archipel de novembre',
+  bateau: 'L’archipel',
   videos: 'Mes vidéos',
 };
 
@@ -241,16 +241,17 @@ export default function MonIle() {
   const [annonce, setAnnonce] = useState<string | null>(null);
 
   const lecons = bord.data?.lecons ?? [];
-  const ilots = useMemo(() => ilotsDuMois(lecons), [lecons]);
-  const ilotsFrere = useMemo(() => ilotsDuMois(bordFrere.data?.lecons ?? []), [bordFrere.data]);
+  const ilots = useMemo(() => ilotsDeLArchipel(lecons, jour), [lecons, jour]);
+  const ilotsFrere = useMemo(() => ilotsDeLArchipel(bordFrere.data?.lecons ?? [], jour), [bordFrere.data, jour]);
   const lanternes = ilots.reduce((t, i) => t + i.allumees, 0);
   const lanternesTotal = ilots.reduce((t, i) => t + i.lecons.length, 0);
   const lanternesFrere = ilotsFrere.reduce((t, i) => t + i.allumees, 0);
   const lanternesTotalFrere = ilotsFrere.reduce((t, i) => t + i.lecons.length, 0);
   const defi = defiDesFreres(lanternes, lanternesFrere, lanternesTotal + lanternesTotalFrere);
   // Une fête vue reste gagnée : son trésor ne part pas si une lanterne s'éteint.
-  const fetesVuesCeMois = garde.paliersVus?.mois === MOIS_EN_PRIORITE ? garde.paliersVus.n : 0;
-  const tresors = tresorsGagnes(ilots, frere ? Math.max(defi.paliers, fetesVuesCeMois) : 0);
+  // Le compte des fêtes continue d'un mois à l'autre : il reste rangé sous le premier.
+  const fetesVues = garde.paliersVus?.mois === PREMIER_MOIS ? garde.paliersVus.n : 0;
+  const tresors = tresorsGagnes(ilots, frere ? Math.max(defi.paliers, fetesVues) : 0);
   // Les fêtes à montrer : seulement quand tout est lu (l'île en base, les deux tableaux),
   // pour ne pas rejouer une fête déjà vue sur l'autre téléphone.
   const fetes = frere && baseLue && bord.data && bordFrere.data ? fetesAMontrer(defi.paliers, garde.paliersVus) : [];
@@ -291,13 +292,13 @@ export default function MonIle() {
   const mission = ORDRE_DES_ZONES.filter((z) => !zoneOuverte(z, rangs))
     .map((z) => ({ z, fiche: ZONES[z], lecons: leconsPour(ZONES[z].pouvoir!) }))
     .find((m) => m.lecons.length > 0);
-  // Sans terre à ouvrir, les cours du mois restent à finir quand même.
-  const aFinir = mission?.lecons[0] ?? leconsAFinir(lecons, null)[0] ?? null;
 
   const cristaux = cristauxDe([...(travail.data?.values() ?? [])], cases) + (garde.cristauxBonus ?? 0);
-  const partNov = partDeNovembre(lanternes, lanternesTotal);
+  const baseDesTerres = lanternesDesTerres(ilots);
+  const partNov = partDeNovembre(lanternes, baseDesTerres);
   const rangsNov = { ...rangs, novembre: partNov };
   const terreSuivante = TERRES_DE_NOVEMBRE.find((t) => !zoneOuverte(t, rangsNov)) ?? null;
+  const aFinir = mission?.lecons[0] ?? leconsAFinir(lecons, null)[0] ?? null;
   const champs = champsDe(garde.cases);
   const seau = valeurDuSeau(garde.seau);
   const poissonsAuSeau = Object.entries(garde.seau ?? {}).map(([c, n]) => (POISSONS.find((p) => p.cle === c)?.emoji ?? '') + '×' + n).join('  ');
@@ -389,9 +390,9 @@ export default function MonIle() {
       {/* En haut : sortir, et ce qu'il possède. */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <Link
-          to={`/enfant/${childId}`}
+          to={`/enfant/${childId}/mon-ile`}
           className="pointer-events-auto grid size-[54px] shrink-0 place-items-center rounded-full bg-white-warm/95 shadow-[var(--shadow-card)]"
-          aria-label="Retour à mes leçons"
+          aria-label="Sortir de l’île"
         >
           <Icone nom="retour" taille={30} />
         </Link>
@@ -491,11 +492,11 @@ export default function MonIle() {
                 <p className="text-kid font-bold leading-snug">
                   {terreSuivante ? (
                     <>
-                      Ton île grandit avec tes cours de novembre ! Pour réveiller <b>{ZONES[terreSuivante].nom.toLowerCase()}</b>, allume encore{' '}
+                      Ton île grandit avec tes cours du mois ! Pour réveiller <b>{ZONES[terreSuivante].nom.toLowerCase()}</b>, allume encore{' '}
                       <b>
-                        {lanternesPour(terreSuivante, lanternesTotal) - lanternes} lanterne{lanternesPour(terreSuivante, lanternesTotal) - lanternes > 1 ? 's' : ''}
+                        {lanternesPour(terreSuivante, baseDesTerres) - lanternes} lanterne{lanternesPour(terreSuivante, baseDesTerres) - lanternes > 1 ? 's' : ''}
                       </b>{' '}
-                      : chaque cours de novembre validé en allume une.
+                      : chaque cours du mois validé en allume une.
                     </>
                   ) : (
                     'Ton île est toute ouverte. Finis tes cours pour la garder forte :'
@@ -588,7 +589,7 @@ export default function MonIle() {
                 {lanternes} lanterne{lanternes > 1 ? 's' : ''} allumée{lanternes > 1 ? 's' : ''} sur {lanternesTotal}
               </p>
               <Jauge part={lanternesTotal ? lanternes / lanternesTotal : 0} couleur="bg-gold" />
-              <p className="mt-2 text-kid-sm font-medium leading-snug">Chaque îlot a son habitant et son trésor. Un cours de novembre validé allume une lanterne.</p>
+              <p className="mt-2 text-kid-sm font-medium leading-snug">Chaque îlot a son habitant et son trésor. Un cours validé allume une lanterne.</p>
               {frere ? (
                 <div className="mt-5 rounded-[var(--radius-tile)] bg-sand p-4">
                   <p className="text-kid font-bold">Avec {frere.first_name}</p>
@@ -621,7 +622,7 @@ export default function MonIle() {
           frere={frere.first_name}
           defi={defi}
           fetes={fetes}
-          onVu={() => setGarde((g) => ({ ...g, paliersVus: { mois: MOIS_EN_PRIORITE, n: Math.max(defi.paliers, fetesVuesCeMois) } }))}
+          onVu={() => setGarde((g) => ({ ...g, paliersVus: { mois: PREMIER_MOIS, n: Math.max(defi.paliers, fetesVues) } }))}
         />
       ) : null}
 

@@ -115,8 +115,8 @@ export default function Personnage() {
   return (
     <main className="enfant ciel min-h-screen pb-16">
       <div className="mx-auto grid max-w-2xl grid-cols-1 gap-4 px-4 pt-4">
-        <Link to={`/enfant/${childId}`} className="w-fit rounded-full bg-white-warm/80 px-3 py-1.5 text-kid-sm font-bold">
-          ← Ma page
+        <Link to={`/enfant/${childId}/case`} className="w-fit rounded-full bg-white-warm/80 px-3 py-1.5 text-kid-sm font-bold">
+          ← Ma case
         </Link>
 
         <section className="overflow-hidden rounded-[var(--radius-card)] border-2 border-ink" style={{ background: fondDuStudio(reglages.apparence.fond) }}>

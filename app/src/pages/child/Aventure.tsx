@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useSession } from '../../lib/auth';
 import { recordAttempt } from '../../lib/progress';
 import { rangDeLaClasse } from '../../lib/saisie';
 import { jouerSon } from '../../lib/sons';
-import { MOIS_EN_PRIORITE } from '../../lib/ile';
+import { moisAJouer } from '../../lib/mois';
 import { tirerQuestions, type LeconPourTirage } from '../../lib/composition';
 import {
   COEURS,
@@ -36,6 +36,9 @@ import ItemPlayer, { type Reponse } from '../../components/items/ItemPlayer';
 import Comprendre from '../../components/aventure/Comprendre';
 import Piste, { Galets, Vignette } from '../../components/aventure/Piste';
 import { nomDeBarriere } from '../../components/aventure/Obstacles';
+import Onglets from '../../components/Onglets';
+import Duel from '../../components/jeu/Duel';
+import { chargerDuel } from '../../lib/duel';
 import { ErrorNote, Loading } from '../../components/ui';
 import type { ItemRow } from '../../types/db';
 
@@ -76,7 +79,7 @@ export default function Aventure() {
   });
   const frere = fratrie.data?.[0] ?? null;
 
-  // Les leçons de novembre de sa classe, avec leurs questions, pour le tirage.
+  // Les cours récents de sa classe, avec leurs questions, pour le tirage.
   const lecons = useQuery({
     queryKey: ['aventure-lecons', enfant.data?.class_id],
     enabled: Boolean(enfant.data?.class_id),
@@ -94,8 +97,7 @@ export default function Aventure() {
         subjects: { label: string } | { label: string }[] | null;
         notions: Array<{ id: string; status: string; items: Array<{ id: string; level: number; status: string }> | null }> | null;
       };
-      return ((data ?? []) as unknown as Brut[])
-        .filter((l) => (l.taught_on ?? '').startsWith(MOIS_EN_PRIORITE))
+      const prets = ((data ?? []) as unknown as Brut[])
         .map((l) => ({
           id: l.id,
           titre: l.title,
@@ -107,6 +109,8 @@ export default function Aventure() {
             .filter((n) => n.items.length > 0),
         }))
         .filter((l) => l.notions.length > 0);
+      const mois = moisAJouer(prets.map((l) => l.date), new Date().toISOString());
+      return prets.filter((l) => mois.some((m) => l.date?.startsWith(m)));
     },
   });
 
@@ -154,6 +158,12 @@ export default function Aventure() {
       if (depuis.error) throw depuis.error;
       return partagerReponses((depuis.data ?? []) as ReponseDatee[], a);
     },
+  });
+
+  const duel = useQuery({
+    queryKey: ['duel', childId],
+    enabled: Boolean(childId),
+    queryFn: () => chargerDuel(childId!),
   });
 
   // ── La partie ─────────────────────────────────────────────────────────────
@@ -357,14 +367,7 @@ export default function Aventure() {
             energie={calcul.energie}
             className="h-[clamp(250px,42dvh,440px)]"
           />
-          <Link
-            to={`/enfant/${childId}`}
-            aria-label="Retour"
-            className="absolute top-3 left-3 grid h-14 w-14 place-items-center rounded-full bg-white-warm text-kid-lg font-black shadow-[var(--shadow-tile)]"
-          >
-            ←
-          </Link>
-          <h1 className="absolute top-3 right-3 left-20 flex min-h-14 items-center text-kid-lg leading-tight font-bold sm:text-kid-xl">La grande aventure</h1>
+          <h1 className="absolute top-3 right-3 left-4 flex min-h-14 items-center text-kid-lg leading-tight font-bold sm:text-kid-xl">La grande aventure</h1>
         </section>
 
         <div className="space-y-4 px-4 sm:px-0">
@@ -406,7 +409,7 @@ export default function Aventure() {
         ) : null}
 
         {bloquee ? null : (lecons.data ?? []).length === 0 ? (
-          <p className="text-center text-kid-sm font-bold text-ink-2">Pas encore de questions de novembre pour ta classe.</p>
+          <p className="text-center text-kid-sm font-bold text-ink-2">Pas encore de questions pour ta classe.</p>
         ) : (
           <button
             type="button"
@@ -447,13 +450,15 @@ export default function Aventure() {
             <h2 className="text-kid-lg font-bold">Comment on joue</h2>
             <ul className="mt-3 space-y-3 text-kid-sm leading-snug font-medium">
               <li>Touche l’écran pour sauter les trous et les obstacles.</li>
-              <li>Une barrière ? Réponds juste à une question de ton cours de novembre pour l’ouvrir.</li>
+              <li>Une barrière ? Réponds juste à une question de tes derniers cours pour l’ouvrir.</li>
               <li>Une faute coûte un cœur. Tu en as {COEURS} pour tout le parcours : réfléchis bien.</li>
             </ul>
           </section>
         )}
         </div>
+        {duel.data && !fin ? <Duel duel={duel.data} childId={childId!} /> : null}
         </div>
+        {phase === 'prepare' ? null : <Onglets childId={childId!} ici="aventure" />}
       </main>
     );
   }

@@ -431,7 +431,7 @@ export function Porte({ ouverte }: { ouverte: boolean }) {
   );
 }
 
-/** Une lanterne de novembre : elle brille, ou elle attend. */
+/** Une lanterne de l'archipel : elle brille, ou elle attend. */
 export function Lanterne({ allumee, prochaine = false }: { allumee: boolean; prochaine?: boolean }) {
   return (
     <g>
@@ -447,9 +447,9 @@ export function Lanterne({ allumee, prochaine = false }: { allumee: boolean; pro
 
 // ── Les trésors, posés sur l'île ────────────────────────────────────────────
 
-/** Le dessin d'un trésor, d'après sa clé (« feu-3 », « etal-2 »). Un trésor inconnu garde son emoji. */
+/** Le dessin d'un trésor, d'après sa clé (« feu-3 », « etal-2026-12 »). Un trésor inconnu garde son emoji. */
 export function TresorPose({ cle, emoji }: { cle: string; emoji: string }) {
-  switch (cle.replace(/-\d+$/, '')) {
+  switch (cle.replace(/(-\d+)+$/, '')) {
     case 'etal':
       return (
         <g>

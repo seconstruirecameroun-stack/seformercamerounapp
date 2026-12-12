@@ -63,7 +63,8 @@ export type Rangs = Record<Pouvoir, number> & { novembre?: number };
 
 /** La part (en pour cent) des lanternes allumées. */
 export function partDeNovembre(allumees: number, total: number): number {
-  return total > 0 ? (allumees * 100) / total : 0;
+  // Les lanternes des mois suivants s'ajoutent à celles de novembre : jamais plus que tout.
+  return total > 0 ? Math.min(100, (allumees * 100) / total) : 0;
 }
 
 /** Combien de lanternes il faut, sur `total`, pour réveiller une terre de novembre. */
@@ -254,11 +255,11 @@ export const ZONES: Record<Zone, FicheZone> = {
   bibliotheque: { nom: 'La bibliothèque', pouvoir: 'parole', rang: 2, cachee: 'mer', indice: 'Une bibliothèque dort sous la mer. Deviens Parole magique Forte en français ou en anglais !' },
   grotte: { nom: 'La grotte aux cristaux', pouvoir: 'explorateur', rang: 2, cachee: 'brouillard', indice: 'Une grotte se cache dans le brouillard. Deviens Explorateur Fort en histoire ou en géo !' },
   phare: { nom: 'Le phare', pouvoir: 'batisseur', rang: 3, cachee: 'mer', indice: 'Le phare attend un Maître Bâtisseur. Continue tes leçons de maths !' },
-  marche: { nom: 'Le grand marché', pouvoir: null, rang: 0, lanternes: 15, cachee: 'mer', indice: 'Le grand marché dort sous la mer. Allume des lanternes de novembre dans l’archipel !' },
-  plantation: { nom: 'La plantation de cacao', pouvoir: null, rang: 0, lanternes: 30, cachee: 'mer', indice: 'La plantation de cacao attend tes lanternes de novembre. Valide tes cours de novembre !' },
-  savane: { nom: 'La savane', pouvoir: null, rang: 0, lanternes: 45, cachee: 'mer', indice: 'La savane attend tes lanternes de novembre. Chaque cours de novembre validé en allume une !' },
-  cascade: { nom: 'La cascade', pouvoir: null, rang: 0, lanternes: 60, cachee: 'mer', indice: 'La cascade attend tes lanternes de novembre. Va dans l’archipel voir lesquelles !' },
-  volcan: { nom: 'Le mont Cameroun', pouvoir: null, rang: 0, lanternes: 80, cachee: 'mer', indice: 'Le mont Cameroun attend tes lanternes de novembre. C’est le sommet de ton île !' },
+  marche: { nom: 'Le grand marché', pouvoir: null, rang: 0, lanternes: 15, cachee: 'mer', indice: 'Le grand marché dort sous la mer. Allume des lanternes dans l’archipel !' },
+  plantation: { nom: 'La plantation de cacao', pouvoir: null, rang: 0, lanternes: 30, cachee: 'mer', indice: 'La plantation de cacao attend tes lanternes. Valide tes cours du mois !' },
+  savane: { nom: 'La savane', pouvoir: null, rang: 0, lanternes: 45, cachee: 'mer', indice: 'La savane attend tes lanternes. Chaque cours du mois validé en allume une !' },
+  cascade: { nom: 'La cascade', pouvoir: null, rang: 0, lanternes: 60, cachee: 'mer', indice: 'La cascade attend tes lanternes. Va dans l’archipel voir lesquelles !' },
+  volcan: { nom: 'Le mont Cameroun', pouvoir: null, rang: 0, lanternes: 80, cachee: 'mer', indice: 'Le mont Cameroun attend tes lanternes. C’est le sommet de ton île !' },
 };
 
 /** Les terres de novembre, dans l'ordre où elles sortent de la mer. */
@@ -478,7 +479,7 @@ export const PAROLES_D_HABITANTS = [
   'Tu as travaillé aujourd’hui ? Ça se voit, tu brilles !',
   'Il paraît qu’un coffre attend au sommet…',
   'Bon courage pour ta prochaine leçon !',
-  'As-tu vu l’archipel de novembre ? Ses lanternes attendent tes cours.',
+  'As-tu vu l’archipel ? Ses lanternes attendent tes cours.',
   'Mama Ngo achète les poissons au marché. Le poisson doré vaut cher !',
   'On raconte que le mont Cameroun sort de la mer quand presque toutes les lanternes brillent…',
   'Tes champs donnent une récolte chaque jour. N’oublie pas de passer !',
@@ -699,11 +700,11 @@ export function secondesRestantes(minutesDeTravailDuJour: number, secondesDejaJo
 // ── La leçon à finir ────────────────────────────────────────────────────────
 
 /**
- * Le mois des cours à finir d'abord. Ce sont les leçons de novembre que la
- * composition va interroger : quand un pouvoir manque, c'est vers elles que
- * l'île envoie l'enfant en premier.
+ * Le premier mois de l'archipel. Les mois suivants s'ajoutent, aucun ne
+ * remplace celui-ci : les terres, les trésors et les fêtes déjà gagnés
+ * viennent de ses lanternes (voir ilotsDeLArchipel).
  */
-export const MOIS_EN_PRIORITE = '2026-11';
+export const PREMIER_MOIS = '2026-11';
 
 /** Ce qu'il faut savoir d'une leçon pour dire à l'enfant quoi y faire. */
 export type LeconAGuider = {
@@ -727,28 +728,32 @@ const NOMS_D_ETAPE = ['Découverte', 'Entraînement', 'Maîtrise', 'Défi'];
 /**
  * Les leçons à finir pour un pouvoir (ou pour n'importe lequel si `pouvoir`
  * est null), dans l'ordre où l'enfant doit les faire :
- *   1. celles du mois en priorité (novembre) ;
+ *   1. celles du mois donné, sinon du mois le plus récent où il en reste ;
  *   2. dans ce mois, celles qui sont le plus près d'être validées — il ne
  *      reste que la manche sans faute, puis l'étape la plus avancée ;
  *   3. puis les plus récentes.
  * Une leçon sans question ne se valide pas : elle n'est jamais proposée.
  */
-export function leconsAFinir<L extends LeconAGuider>(lecons: L[], pouvoir: Pouvoir | null, mois = MOIS_EN_PRIORITE): L[] {
+export function leconsAFinir<L extends LeconAGuider>(lecons: L[], pouvoir: Pouvoir | null, mois?: string): L[] {
   const pres = (l: L) => (l.validationPerdue || l.etapeTerminee ? 0 : 1);
   const avance = (l: L) => l.etape + (l.etapeTotal ? l.etapeFaites / l.etapeTotal : 0);
-  return lecons
-    .filter((l) => !l.validee && l.etapeTotal > 0 && l.matiere && (pouvoir === null ? pouvoirDeLaMatiere(l.matiere) !== null : pouvoirDeLaMatiere(l.matiere) === pouvoir))
-    .sort(
+  const restent = lecons.filter(
+    (l) => !l.validee && l.etapeTotal > 0 && l.matiere && (pouvoir === null ? pouvoirDeLaMatiere(l.matiere) !== null : pouvoirDeLaMatiere(l.matiere) === pouvoir),
+  );
+  const dabord = mois ?? restent.reduce((m, l) => ((l.date ?? '') > m ? l.date!.slice(0, 7) : m), '');
+  return restent.sort(
       (a, b) =>
-        Number(!(a.date ?? '').startsWith(mois)) - Number(!(b.date ?? '').startsWith(mois)) ||
+        Number(!(a.date ?? '').startsWith(dabord)) - Number(!(b.date ?? '').startsWith(dabord)) ||
         pres(a) - pres(b) ||
         avance(b) - avance(a) ||
         (b.date ?? '').localeCompare(a.date ?? ''),
     );
 }
 
-export function duMoisEnPriorite(l: { date: string | null }, mois = MOIS_EN_PRIORITE): boolean {
-  return (l.date ?? '').startsWith(mois);
+/** Un cours de ce mois-ci ou du mois d'avant : c'est lui que la composition va interroger. */
+export function estRecent(l: { date: string | null }, aujourdhui = new Date()): boolean {
+  const avant = new Date(Date.UTC(aujourdhui.getFullYear(), aujourdhui.getMonth() - 1, 1)).toISOString().slice(0, 7);
+  return (l.date ?? '').slice(0, 7) >= avant;
 }
 
 /**

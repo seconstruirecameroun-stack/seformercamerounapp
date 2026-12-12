@@ -37,7 +37,7 @@ export default function FeteDesFreres({
         </svg>
         <p className="mt-2 text-kid font-bold text-clay-dark">La fête des frères !</p>
         <p className="mt-1 text-kid-lg font-black leading-snug">
-          Avec {frere}, vous avez allumé {defi.ensemble} lanternes de novembre.
+          Avec {frere}, vous avez allumé {defi.ensemble} lanternes.
         </p>
         <p className="mt-2 text-kid-sm font-bold leading-snug">
           {plusieurs

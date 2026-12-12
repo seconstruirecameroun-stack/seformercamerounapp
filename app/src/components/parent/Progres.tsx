@@ -119,7 +119,7 @@ function CarteEnfant({ enfant }: { enfant: Enfant }) {
               valeur={String(d.serie.jours)}
               libelle={d.serie.jours > 1 ? 'jours de suite' : 'jour de suite'}
             />
-            <Chiffre valeur={String(d.points)} libelle="étoiles" />
+            <Chiffre valeur={String(d.points)} libelle="K-Points" />
             <Chiffre valeur={`${gagnees}/${avecImage.length}`} libelle="images" />
           </div>
 

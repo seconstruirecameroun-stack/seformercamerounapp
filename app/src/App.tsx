@@ -11,6 +11,9 @@ import FicheEnfant from './pages/parent/FicheEnfant';
 import PinGate from './components/PinGate';
 import ChildSpace from './pages/child/ChildSpace';
 import ChildHome from './pages/child/ChildHome';
+import Compo from './pages/child/Compo';
+import EspaceIle from './pages/child/EspaceIle';
+import MaCase from './pages/child/MaCase';
 import Matiere from './pages/child/Matiere';
 import Composition from './pages/child/Composition';
 import Personnage from './pages/child/Personnage';
@@ -99,6 +102,30 @@ export default function App() {
           element={
             <RequireParent>
               <ChildSpace />
+            </RequireParent>
+          }
+        />
+        <Route
+          path="/enfant/:childId/compo"
+          element={
+            <RequireParent>
+              <Compo />
+            </RequireParent>
+          }
+        />
+        <Route
+          path="/enfant/:childId/mon-ile"
+          element={
+            <RequireParent>
+              <EspaceIle />
+            </RequireParent>
+          }
+        />
+        <Route
+          path="/enfant/:childId/case"
+          element={
+            <RequireParent>
+              <MaCase />
             </RequireParent>
           }
         />
