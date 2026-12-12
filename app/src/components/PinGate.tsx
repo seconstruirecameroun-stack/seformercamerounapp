@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { ErrorNote, Loading } from './ui';
@@ -43,6 +43,24 @@ export function verrouiller() {
   }
 }
 
+/**
+ * Referme l'espace parent dès qu'on le quitte, par quelque chemin que ce soit.
+ *
+ * Seul le bouton « Espace enfant » refermait le verrou. « Son espace », un lien
+ * de leçon ou le bouton retour du téléphone menaient aussi chez l'enfant, le
+ * verrou ouvert : il n'avait plus qu'à revenir à l'accueil pour entrer sans
+ * code dans les rapports, la validation et les réglages. Le verrou s'ouvre sur
+ * une route ; il se referme donc sur toutes les autres. Monté une fois, dans
+ * main.tsx, à côté de l'app.
+ */
+export function VerrouHorsEspaceParent() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname !== '/parent' && !pathname.startsWith('/parent/')) verrouiller();
+  }, [pathname]);
+  return null;
+}
+
 export default function PinGate({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [pin, setPin] = useState('');
@@ -52,9 +70,16 @@ export default function PinGate({ children }: { children: ReactNode }) {
   const champ = useRef<HTMLInputElement>(null);
 
   // Quatre chiffres posés : on vérifie sans attendre le bouton. Sur un
-  // téléphone, le clavier cache justement ce bouton.
+  // téléphone, le clavier cache justement ce bouton. Une seule fois par code
+  // tapé : après une erreur de réseau, le même code repartait sans fin, et
+  // vidait la batterie et le forfait tant que la connexion ne revenait pas.
+  const envoye = useRef<string | null>(null);
   useEffect(() => {
-    if (pin.length === 4 && !busy) champ.current?.form?.requestSubmit();
+    if (pin.length < 4) envoye.current = null;
+    else if (!busy && envoye.current !== pin) {
+      envoye.current = pin;
+      champ.current?.form?.requestSubmit();
+    }
   }, [pin, busy]);
 
   const codeDefini = useQuery({
@@ -80,7 +105,8 @@ export default function PinGate({ children }: { children: ReactNode }) {
     const { data, error } = await supabase.rpc('verify_parent_pin', { candidate: pin });
     setBusy(false);
     if (error) {
-      setErreur(error.message);
+      // Le code est gardé : le parent réessaie d'un appui sur « Entrer ».
+      setErreur('La vérification n’a pas abouti. Vérifiez la connexion, puis touchez « Entrer ».');
       return;
     }
     if (data === true) {

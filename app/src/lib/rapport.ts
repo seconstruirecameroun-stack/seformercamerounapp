@@ -539,13 +539,18 @@ export async function chargerRapports(
       .range(de, a),
   );
 
-  const { data: manchesBrutes, error: erreurManches } = await supabase
-    .from('manches')
-    .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
-    .eq('child_id', childId)
-    .order('created_at', { ascending: false });
-  if (erreurManches) throw erreurManches;
-  const manches = (manchesBrutes ?? []) as MancheRow[];
+  // Lues en entier, par pages : au-delà de mille manches, Supabase coupait les
+  // plus anciennes sans le dire, et le rapport perdait les premières leçons
+  // validées.
+  const manches = await toutLire<MancheRow>((de, a) =>
+    supabase
+      .from('manches')
+      .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
+      .eq('child_id', childId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(de, a),
+  );
 
   // Les repères des seules questions touchées : inutile de charger le
   // catalogue entier pour raconter ce qu'un enfant a joué.
@@ -602,13 +607,24 @@ export async function chargerRapports(
   const leconsValidees = new Set<string>();
   const avecManche = [...new Set(manches.map((m) => m.lesson_id))];
   if (avecManche.length > 0) {
-    const { data, error } = await supabase
-      .from('notions')
-      .select('id, lesson_id, status, sort_order, created_at, items(id, status)')
-      .in('lesson_id', avecManche)
-      .eq('status', 'approved')
-      .order('sort_order');
-    if (error) throw error;
+    // Par pages aussi : un grand cahier dépasse vite mille notions.
+    const data = await toutLire<{
+      id: string;
+      lesson_id: string;
+      status: string;
+      sort_order: number;
+      created_at: string;
+      items: Array<{ id: string; status: string }> | null;
+    }>((de, a) =>
+      supabase
+        .from('notions')
+        .select('id, lesson_id, status, sort_order, created_at, items(id, status)')
+        .in('lesson_id', avecManche)
+        .eq('status', 'approved')
+        .order('sort_order')
+        .order('id')
+        .range(de, a),
+    );
 
     const parLecon = new Map<string, Array<{ id: string; items: unknown[] }>>();
     const notionDeItem = new Map<string, string>();
@@ -650,7 +666,13 @@ export async function chargerRapports(
     }
   }
 
-  const limite = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  // La semaine, ce sont les sept derniers jours de Douala, aujourd'hui compris.
+  // Les 7 × 24 dernières heures touchaient huit jours du calendrier, et le
+  // rapport pouvait dire « Il a joué 8 jours sur 7 ».
+  const debutSemaine = new Date(`${jourLocal(new Date().toISOString())}T00:00:00Z`);
+  debutSemaine.setUTCDate(debutSemaine.getUTCDate() - 6);
+  debutSemaine.setUTCHours(debutSemaine.getUTCHours() - DECALAGE_DOUALA_H);
+  const limite = debutSemaine.toISOString();
   const fabrique = (fenetre: Fenetre) => {
     const dedans = fenetre === 'semaine' ? essais.filter((e) => e.created_at >= limite) : essais;
     const sesManches =
