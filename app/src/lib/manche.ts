@@ -1,4 +1,6 @@
 import { supabase } from './supabase';
+import { annoncerEcriture, avecReprise } from './ecritures';
+import { journalEcrit } from './journal';
 import type { NotionAvecItems, Question } from './paliers';
 
 /**
@@ -539,7 +541,7 @@ export async function enregistrerManche(params: {
   notions: string[];
 }): Promise<void> {
   const { parentId, childId, lessonId, questions, justes, notionsRatees, notions } = params;
-  const { error } = await supabase.from('manches').insert({
+  const { error } = await avecReprise(() => supabase.from('manches').insert({
     parent_id: parentId,
     child_id: childId,
     lesson_id: lessonId,
@@ -548,6 +550,8 @@ export async function enregistrerManche(params: {
     reussie: justes === questions,
     notions_ratees: [...new Set(notionsRatees)],
     notions: [...new Set(notions)],
-  });
+  }));
   if (error) throw error;
+  journalEcrit();
+  annoncerEcriture(childId);
 }

@@ -3,7 +3,7 @@ import Chargement from '../../components/Chargement';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { toutLire } from '../../lib/toutLire';
+import { requeteSeances } from '../../lib/seances';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import { jourUTC, usePersonnage } from '../../components/avatar/personnage';
 import { ErrorNote } from '../../components/ui';
@@ -23,7 +23,6 @@ import { POISSONS, champsDe, pecher, pechesRestantes, poser, recolter, valeurDuS
 import {
   CARTE,
   DEPART as DEPART_ILE,
-  ILE_ARRIVEE,
   PREMIER_MOIS,
   ORDRE_DES_ZONES,
   POUVOIRS,
@@ -33,7 +32,6 @@ import {
   joursSansTravail,
   leconsAFinir,
   leconsPourLeRang,
-  minutesParJour,
   nomAuRang,
   pouvoirDeLaMatiere,
   rangsDe,
@@ -124,26 +122,7 @@ export default function MonIle() {
     enabled: Boolean(childId),
     queryFn: () => chargerTableauDeBord(childId!),
   });
-  const travail = useQuery({
-    queryKey: ['seances-ile', childId, jour],
-    enabled: Boolean(childId),
-    // Les réponses depuis l'arrivée de l'île, lues en entier, page après page.
-    queryFn: async () =>
-      minutesParJour(
-        (
-          await toutLire<{ created_at: string }>((de, a) =>
-            supabase
-              .from('attempts')
-              .select('created_at')
-              .eq('child_id', childId!)
-              .gte('created_at', ILE_ARRIVEE + 'T00:00:00Z')
-              .order('created_at')
-              .order('id')
-              .range(de, a),
-          )
-        ).map((r) => r.created_at),
-      ),
-  });
+  const travail = useQuery({ ...requeteSeances(childId ?? '', jour), enabled: Boolean(childId) });
 
   const enfant = useQuery({
     queryKey: ['enfant-prenom', childId],

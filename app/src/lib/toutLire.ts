@@ -20,7 +20,7 @@
  * clé stable : sans ordre, deux pages peuvent se recouvrir ou laisser un
  * trou.
  *
- * Les pages partent par vagues, en même temps : deux, puis quatre. Une par
+ * Les pages partent par vagues, en même temps : deux (ou `premiereVague`), puis quatre. Une par
  * une, un journal de trois mille réponses coûtait quatre allers-retours
  * d'une demi-seconde, et l'accueil de l'enfant attendait.
  *
@@ -32,6 +32,7 @@
 export async function toutLire<T>(
   page: (de: number, a: number) => PromiseLike<{ data: unknown; error: unknown }>,
   taille = 1000,
+  premiereVague = 2,
 ): Promise<T[]> {
   const sortie: T[] = [];
   const lire = async (de: number) => {
@@ -42,7 +43,7 @@ export async function toutLire<T>(
 
   let de = 0;
   // Une borne de sécurité : jamais plus de cent pages, quoi qu'il arrive.
-  for (let pages = 2; de < taille * 100; pages = 4) {
+  for (let pages = premiereVague; de < taille * 100; pages = 4) {
     const lots = await Promise.all(Array.from({ length: pages }, (_, i) => lire(de + i * taille)));
     for (let i = 0; i < lots.length; i++) {
       sortie.push(...lots[i]);

@@ -1,4 +1,5 @@
 import { toutLire } from './toutLire';
+import { journal as lireJournal } from './journal';
 import { supabase } from './supabase';
 import { etapeCourante, etapeImage, imageGagnee, reussitesParNiveau } from './paliers';
 import {
@@ -161,112 +162,93 @@ function meilleureSerieDeJours(jours: string[]): number {
   return meilleure;
 }
 
-export async function chargerTableauDeBord(childId: string): Promise<TableauDeBord> {
+/**
+ * Les leçons de la classe, gardées cinq minutes. C'est la lecture la plus
+ * lourde de l'app, et elle ne change que si le parent publie : `oublierLecons`
+ * est appelé alors (voir main.tsx).
+ */
+const leconsGardees = new Map<string, { a: number; lu: Promise<unknown[]> }>();
+export function oublierLecons() {
+  leconsGardees.clear();
+}
+function lireLecons(childId: string): Promise<unknown[]> {
+  const garde = leconsGardees.get(childId);
+  if (garde && Date.now() - garde.a < 5 * 60_000) return garde.lu;
+  const lu = lireLeconsEnBase(childId);
+  leconsGardees.set(childId, { a: Date.now(), lu });
+  lu.catch(() => {
+    if (leconsGardees.get(childId)?.lu === lu) leconsGardees.delete(childId);
+  });
+  return lu;
+}
+
+async function lireLeconsEnBase(childId: string): Promise<unknown[]> {
   // La classe de l'enfant commande ce qu'il voit. Sans ce filtre, un CM1
   // trouvait les leçons de CE1 de son frère dans sa propre liste — et les
   // comptait dans sa progression.
-  // Seules les leçons attendent la classe : le reste part en même temps.
-  const lireLecons = async () => {
-    const { data: enfant, error: erreurEnfant } = await supabase
-      .from('children')
-      .select('class_id')
-      .eq('id', childId)
-      .single();
-    if (erreurEnfant) throw erreurEnfant;
+  const { data: enfant, error: erreurEnfant } = await supabase
+    .from('children')
+    .select('class_id')
+    .eq('id', childId)
+    .single();
+  if (erreurEnfant) throw erreurEnfant;
 
-    // Une leçon sans classe reste visible par tous : c'est le cas d'un document
-    // importé avant que le parent ait choisi la classe.
-    const classe = (enfant as { class_id: string | null }).class_id;
-    return supabase
-      .from('lessons')
-      .select(
-        'id, title, illustration, subject_id, chapter, taught_on, subjects(label, color), ' +
-          'notions(id, statement, illustration, status, sort_order, created_at, ' +
-          'items(id, level, status))',
-      )
-      .eq('status', 'approved')
-      .or(classe ? `class_id.eq.${classe},class_id.is.null` : 'class_id.is.null')
-      .order('sort_order');
-  };
+  // Une leçon sans classe reste visible par tous : c'est le cas d'un document
+  // importé avant que le parent ait choisi la classe.
+  const classe = (enfant as { class_id: string | null }).class_id;
+  const { data, error } = await supabase
+    .from('lessons')
+    .select(
+      'id, title, illustration, subject_id, chapter, taught_on, subjects(label, color), ' +
+        'notions(id, statement, illustration, status, sort_order, created_at, ' +
+        'items(id, level, status))',
+    )
+    .eq('status', 'approved')
+    .or(classe ? `class_id.eq.${classe},class_id.is.null` : 'class_id.is.null')
+    .order('sort_order');
+  if (error) throw error;
+  return data ?? [];
+}
 
-  const [lecons, maitrise, recompenses, tentatives, justes, fausses, manches] = await Promise.all([
-    lireLecons(),
-    // Ces trois lectures-là grandissent avec chaque réponse : elles se lisent
-    // en entier, page après page (voir toutLire).
-    toutLire<{ notion_id: string; level: number; next_review: string | null }>((de, a) =>
-      supabase.from('mastery').select('notion_id, level, next_review').eq('child_id', childId)
-        .order('notion_id').range(de, a),
-    ).then((data) => ({ data, error: null })),
-    toutLire<{ value: number | null; created_at: string }>((de, a) =>
-      supabase.from('rewards').select('value, created_at').eq('child_id', childId)
-        .order('created_at').order('id').range(de, a),
-    ).then((data) => ({ data, error: null })),
-    supabase
-      .from('attempts')
-      .select('item_id, correct, created_at')
-      .eq('child_id', childId)
-      .order('created_at', { ascending: false })
-      .limit(400),
-    // Seules les bonnes réponses situent l'étape. Elles sont lues en ENTIER :
-    // tronquée à mille lignes, la liste faisait reculer des étapes franchies.
-    toutLire<{ item_id: string; created_at: string }>((de, a) =>
-      supabase
-        .from('attempts')
-        .select('item_id, created_at')
-        .eq('child_id', childId)
-        .eq('correct', true)
-        .order('created_at')
-        .order('id')
-        .range(de, a),
-    ).then((data) => ({ data, error: null })),
-    // Les fautes datées, sans limite elles non plus : ce sont elles qui font
-    // perdre une validation, et en manquer une la laisserait affichée à tort.
-    toutLire<{ item_id: string; created_at: string; answer: unknown }>((de, a) =>
-      supabase
-        .from('attempts')
-        .select('item_id, created_at, answer')
-        .eq('child_id', childId)
-        .eq('correct', false)
-        .order('created_at')
-        .order('id')
-        .range(de, a),
-    ).then((data) => ({ data, error: null })),
-    // Lues en entier, par pages : au-delà de mille manches, Supabase coupait les
-    // plus anciennes sans le dire, et les premières leçons validées perdaient
-    // leur validation (pouvoirs de l'île, lanternes, niveau du personnage).
-    toutLire<MancheRow>((de, a) =>
-      supabase
-        .from('manches')
-        .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
-        .eq('child_id', childId)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .range(de, a),
-    ).then((data) => ({ data, error: null })),
+export async function chargerTableauDeBord(childId: string): Promise<TableauDeBord> {
+  const [lecons, maitrise, recompenses, reponses, manches] = await Promise.all([
+    lireLecons(childId),
+    toutLire<{ notion_id: string; level: number; next_review: string | null }>(
+      (de, a) =>
+        supabase.from('mastery').select('notion_id, level, next_review').eq('child_id', childId)
+          .order('notion_id').range(de, a),
+      1000,
+      1,
+    ),
+    // Le journal, en entier : tronqué, il faisait reculer des étapes franchies
+    // et laissait affichées des validations perdues.
+    lireJournal('rewards', childId),
+    lireJournal('attempts', childId),
+    lireJournal('manches', childId),
   ]);
+  const justes = reponses.filter((r) => r.correct);
+  const fausses = reponses.filter((r) => !r.correct);
+  const tentatives = reponses.slice(-400).reverse();
 
-  if (lecons.error) throw lecons.error;
-  if (manches.error) throw manches.error;
-
-  // Toutes les manches de l'enfant, déjà triées de la plus récente à la
-  // plus ancienne par la requête : c'est l'ordre que serieParfaite attend.
-  const toutesLesManches = (manches.data ?? []) as MancheRow[];
+  // Toutes les manches de l'enfant, de la plus récente à la plus ancienne :
+  // c'est l'ordre que serieParfaite attend.
+  const toutesLesManches: MancheRow[] = [...manches].reverse();
 
   // Les manches de chaque leçon, de la plus récente à la plus ancienne.
   const manchesParLecon = new Map<string, MancheRow[]>();
-  for (const m of (manches.data ?? []) as MancheRow[]) {
+  for (const m of toutesLesManches) {
     const liste = manchesParLecon.get(m.lesson_id) ?? [];
     liste.push(m);
     manchesParLecon.set(m.lesson_id, liste);
   }
 
   const suivi = new Map<string, { level: number; next_review: string | null }>();
-  for (const m of maitrise.data ?? []) {
+  for (const m of maitrise) {
     suivi.set(m.notion_id, { level: m.level, next_review: m.next_review });
   }
 
   const aujourdhui = new Date().toISOString().slice(0, 10);
-  const brutes = (lecons.data ?? []) as unknown as Array<{
+  const brutes = lecons as unknown as Array<{
     id: string;
     title: string;
     illustration: string | null;
@@ -293,11 +275,29 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
 
   // Le premier « juste » de chaque question, pour dater les événements du jour.
   const premierJuste = new Map<string, string>();
-  for (const j of justes.data ?? []) {
+  for (const j of justes) {
     const jour = String(j.created_at).slice(0, 10);
     const connu = premierJuste.get(j.item_id);
     if (!connu || jour < connu) premierJuste.set(j.item_id, jour);
   }
+
+  // Les réponses rangées par leçon, une fois : chaque leçon relisait sinon
+  // tout le journal, et soixante leçons figeaient un petit téléphone.
+  const leconDeItem = new Map<string, string>();
+  for (const l of brutes) for (const n of l.notions) for (const i of n.items ?? []) leconDeItem.set(i.id, l.id);
+  const parLecon = <T extends { item_id: string }>(lignes: T[]) => {
+    const sortie = new Map<string, T[]>();
+    for (const r of lignes) {
+      const lecon = leconDeItem.get(r.item_id);
+      if (!lecon) continue;
+      const liste = sortie.get(lecon);
+      if (liste) liste.push(r);
+      else sortie.set(lecon, [r]);
+    }
+    return sortie;
+  };
+  const justesPar = parLecon(justes);
+  const faussesPar = parLecon(fausses);
 
   // Les notions sont remises dans l'ordre de la leçon. PostgREST ne promet
   // aucun ordre sur une table imbriquée, et la salle de jeu, elle, trie par
@@ -318,7 +318,7 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
       id: n.id,
       items: (n.items ?? []).filter((i) => i.status === 'approved'),
     }));
-    const reussies = reussitesParNiveau(avecItems, justes.data ?? []);
+    const reussies = reussitesParNiveau(avecItems, justesPar.get(lecon.id) ?? []);
     const { niveau, termine } = etapeCourante(avecItems, reussies);
 
     // La validation suit la même règle que la salle de jeu, importée telle
@@ -326,9 +326,9 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
     const notionDeItem = new Map<string, string>();
     for (const n of avecItems) for (const i of n.items) notionDeItem.set(i.id, n.id);
     const reponsesDeLaLecon = [
-      ...(justes.data ?? []).map((r) => ({ ...r, correct: true })),
+      ...(justesPar.get(lecon.id) ?? []).map((r) => ({ item_id: r.item_id, created_at: r.created_at, correct: true })),
       // Un chrono expiré ne casse pas la validation (voir tempsEcoule).
-      ...(fausses.data ?? [])
+      ...(faussesPar.get(lecon.id) ?? [])
         .filter((r) => !tempsEcoule(r.answer))
         .map((r) => ({ item_id: r.item_id, created_at: r.created_at, correct: false })),
     ]
@@ -426,7 +426,7 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
   // disparaître de « Ta semaine », et sa série de jours se casser à tort.
   const jours = [
     ...new Set(
-      [...(justes.data ?? []), ...(fausses.data ?? [])].map((t) => String(t.created_at).slice(0, 10)),
+      reponses.map((t) => String(t.created_at).slice(0, 10)),
     ),
   ];
 
@@ -451,15 +451,15 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
     parMatiere.set(l.matiereId, dossier);
   }
 
-  const etoiles = (recompenses.data ?? []).reduce((somme, r) => somme + (r.value ?? 0), 0);
+  const etoiles = recompenses.reduce((somme, r) => somme + (r.value ?? 0), 0);
   const serie = calculerSerie(jours);
 
-  const gains = (recompenses.data ?? []).map((r) => ({
+  const gains = recompenses.map((r) => ({
     value: r.value ?? 0,
     jour: String(r.created_at).slice(0, 10),
   }));
 
-  const brutesTentatives = (tentatives.data ?? []) as unknown as Array<{
+  const brutesTentatives = tentatives as Array<{
     item_id: string;
     correct: boolean;
     created_at: string;
@@ -487,8 +487,8 @@ export async function chargerTableauDeBord(childId: string): Promise<TableauDeBo
   // en entier plus haut. Sur les 400 dernières réponses seulement, « Défi
   // parfait » disparaissait quatre cents réponses après avoir été gagné.
   const auChrono = [
-    ...(justes.data ?? []).map((t) => ({ itemId: t.item_id, correct: true, a: String(t.created_at) })),
-    ...(fausses.data ?? []).map((t) => ({ itemId: t.item_id, correct: false, a: String(t.created_at) })),
+    ...justes.map((t) => ({ itemId: t.item_id, correct: true, a: String(t.created_at) })),
+    ...fausses.map((t) => ({ itemId: t.item_id, correct: false, a: String(t.created_at) })),
   ]
     .filter((t) => repere.get(t.itemId)?.niveau === 4)
     .sort((x, y) => (x.a < y.a ? -1 : x.a > y.a ? 1 : 0));

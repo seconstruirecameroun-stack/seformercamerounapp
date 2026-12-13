@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
 import { chargerTableauDeBord } from './dashboard';
 import { compositionsDeLEnfant } from './composition';
+import { lireNotions } from './paliers';
 
 /**
  * Les lectures que plusieurs pages partagent, et qu'on peut donc faire en
@@ -65,4 +66,6 @@ export function avancerEnfant(client: QueryClient, childId: string) {
 export function avancerLecon(client: QueryClient, childId: string, lessonId: string) {
   void client.prefetchQuery(requeteRang(childId));
   void client.prefetchQuery(requeteLecon(lessonId));
+  // Les questions aussi : « Jouer » s'ouvre alors sans attendre.
+  lireNotions(lessonId).catch(() => {});
 }

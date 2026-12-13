@@ -1,4 +1,5 @@
-import { toutLire } from './toutLire';
+import { journal } from './journal';
+import { toutEcrire } from './ecritures';
 import { supabase } from './supabase';
 import {
   decouperEnSeries,
@@ -360,53 +361,56 @@ export function etapeCourante(
   return { niveau: dernier?.niveau ?? 1, termine: true };
 }
 
-export async function construireSeance(childId: string, lessonId: string): Promise<Seance | null> {
-  const { data, error } = await supabase
-    .from('notions')
-    .select(
-      'id, lesson_id, kind, statement, sort_order, illustration, parent_id, status, created_at, ' +
-        'items(id, notion_id, kind, level, payload, answer, explain, parent_id, status, created_at)',
-    )
-    .eq('lesson_id', lessonId)
-    .eq('status', 'approved')
-    .order('sort_order');
-  if (error) throw error;
+/** Les notions d'une leçon avec leurs questions, gardées deux minutes : « Continuer » ne les relit pas. */
+const notionsGardees = new Map<string, { a: number; lu: Promise<NotionAvecItems[]> }>();
+export function oublierNotions() {
+  notionsGardees.clear();
+}
+export function lireNotions(lessonId: string): Promise<NotionAvecItems[]> {
+  const garde = notionsGardees.get(lessonId);
+  if (garde && Date.now() - garde.a < 2 * 60_000) return garde.lu;
+  const lu = (async () => {
+    const { data, error } = await supabase
+      .from('notions')
+      .select(
+        'id, lesson_id, kind, statement, sort_order, illustration, parent_id, status, created_at, ' +
+          'items(id, notion_id, kind, level, payload, answer, explain, parent_id, status, created_at)',
+      )
+      .eq('lesson_id', lessonId)
+      .eq('status', 'approved')
+      .order('sort_order');
+    if (error) throw error;
+    return ((data ?? []) as unknown as NotionAvecItems[]).map((n) => ({
+      ...n,
+      items: (n.items ?? []).filter((i) => i.status === 'approved'),
+    }));
+  })();
+  notionsGardees.set(lessonId, { a: Date.now(), lu });
+  lu.catch(() => {
+    if (notionsGardees.get(lessonId)?.lu === lu) notionsGardees.delete(lessonId);
+  });
+  return lu;
+}
 
-  const notions = ((data ?? []) as unknown as NotionAvecItems[]).map((n) => ({
-    ...n,
-    items: (n.items ?? []).filter((i) => i.status === 'approved'),
-  }));
+export async function construireSeance(childId: string, lessonId: string): Promise<Seance | null> {
+  // Les réponses d'avant d'abord : une séance bâtie sans elles reposerait la
+  // question à laquelle l'enfant vient de répondre.
+  await toutEcrire();
+  // Les manches portent `notions`, et c'est indispensable : sans elle, une
+  // série gagnée se lisait comme une manche d'avant le découpage, donc comme
+  // TOUTE la leçon. La page disait « Leçon terminée » après la série 1 et ne
+  // proposait jamais la série 2, pendant que l'île, qui lit `notions`, gardait
+  // la leçon non validée et son nuage. BRAYNE a tourné en rond ainsi sur la traite.
+  const [notions, reponsesToutes, manchesToutes] = await Promise.all([
+    lireNotions(lessonId),
+    journal('attempts', childId),
+    journal('manches', childId),
+  ]);
   if (notions.length === 0) return null;
 
-  const idsItems = notions.flatMap((n) => n.items.map((i) => i.id));
-  if (idsItems.length === 0) return null;
-
-  const [essaisRes, manchesRes] = await Promise.all([
-    toutLire<{ item_id: string; correct: boolean; created_at: string; answer: unknown }>((de, a) =>
-      supabase
-        .from('attempts')
-        .select('item_id, correct, created_at, answer')
-        .eq('child_id', childId)
-        .in('item_id', idsItems)
-        .order('created_at')
-        .order('id')
-        .range(de, a),
-    ).then((data) => ({ data, error: null })),
-    // `notions` est indispensable : sans elle, une série gagnée se lisait
-    // comme une manche d'avant le découpage, donc comme TOUTE la leçon. La
-    // page disait « Leçon terminée » après la série 1 et ne proposait jamais
-    // la série 2, pendant que l'île, qui lit `notions`, gardait la leçon non
-    // validée et son nuage. BRAYNE a tourné en rond ainsi sur la traite.
-    supabase
-      .from('manches')
-      .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
-      .eq('child_id', childId)
-      .eq('lesson_id', lessonId)
-      .order('created_at', { ascending: false }),
-  ]);
-  if (essaisRes.error) throw essaisRes.error;
-  if (manchesRes.error) throw manchesRes.error;
-  const essais = essaisRes.data ?? [];
+  const idsItems = new Set(notions.flatMap((n) => n.items.map((i) => i.id)));
+  if (idsItems.size === 0) return null;
+  const essais = reponsesToutes.filter((e) => idsItems.has(e.item_id));
 
   // Trois lectures du même journal : ce qui est validé, ce qui a déjà été vu,
   // et les fautes datées — ce sont elles qui font perdre une validation.
@@ -427,7 +431,7 @@ export async function construireSeance(childId: string, lessonId: string): Promi
     }))
     .filter((r) => r.notion_id !== '');
 
-  const manches = (manchesRes.data ?? []) as MancheRow[];
+  const manches: MancheRow[] = manchesToutes.filter((m) => m.lesson_id === lessonId).reverse();
   // Le découpage se recalcule à chaque séance, et ne se stocke pas : une
   // notion ajoutée à la leçon doit entrer dans une série, pas rester dehors.
   const series = decouperEnSeries(notions);

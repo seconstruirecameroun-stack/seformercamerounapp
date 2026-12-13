@@ -4,7 +4,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useSession } from '../../lib/auth';
-import { recordAttempt } from '../../lib/progress';
+import { preparerTentative } from '../../lib/progress';
+import { confier, direSiRefus } from '../../lib/ecritures';
 import { rangDeLaClasse } from '../../lib/saisie';
 import { jouerSon } from '../../lib/sons';
 import { ErrorNote } from '../../components/ui';
@@ -242,21 +243,19 @@ export default function Composition() {
 
     setErreur(null);
     if (etape.genre === 'ecrit') {
-      try {
-        // Tout compte, comme en révision : étoiles, maîtrise, étapes. C'est
-        // le choix du père, et le seul qui garde vraie l'affirmation faite
-        // au parent — une leçon ratée en composition n'est plus une leçon
-        // sue.
-        await recordAttempt({
+      // Tout compte, comme en révision : étoiles, maîtrise, étapes. C'est le
+      // choix du père, et le seul qui garde vraie l'affirmation faite au
+      // parent — une leçon ratée en composition n'est plus une leçon sue.
+      // La correction n'attend pas la base (voir ecritures.ts).
+      confier(
+        preparerTentative({
           parentId,
           childId,
           item: etape.item,
           answer: reponse.donnee,
           correct: reponse.correct,
-        });
-      } catch (e) {
-        setErreur(e);
-      }
+        }),
+      ).catch(direSiRefus(setErreur));
     }
     jouerSon(reponse.correct ? 'juste' : 'faux');
     const avant = points.current.oral + points.current.ecrit;

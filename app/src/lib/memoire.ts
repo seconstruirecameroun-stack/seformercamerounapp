@@ -1,5 +1,10 @@
 import { dehydrate, hydrate, type QueryClient } from '@tanstack/react-query';
 
+import { oublierJournal } from './journal';
+import { oublierEcritures } from './ecritures';
+import { oublierLecons } from './dashboard';
+import { oublierNotions } from './paliers';
+
 /**
  * La mémoire des pages : ce que la base a répondu se garde sur l'appareil.
  *
@@ -65,6 +70,11 @@ export function lireBoite(brut: string | null, version: string, compte: string):
 
 export function oublier(client?: QueryClient) {
   client?.clear();
+  oublierJournal();
+  oublierEcritures();
+  oublierLecons();
+  oublierNotions();
+  if ('caches' in window) void caches.delete('klassamy-images').catch(() => {});
   try {
     localStorage.removeItem(CLE);
   } catch {
@@ -75,6 +85,7 @@ export function oublier(client?: QueryClient) {
 /** Remplit la mémoire avant le premier affichage, puis la tient à jour. */
 export function brancherMemoire(client: QueryClient, version: string, compteActuel: () => string | null) {
   const compte = compteActuel();
+  if (!compte) oublierJournal();
   try {
     const b = compte ? lireBoite(localStorage.getItem(CLE), version, compte) : null;
     if (b) {
@@ -115,7 +126,11 @@ export function brancherMemoire(client: QueryClient, version: string, compteActu
   };
   client.getQueryCache().subscribe((e) => {
     if (e.type !== 'updated' || e.action.type !== 'success' || !GARDEES.has(String(e.query.queryKey[0]))) return;
-    attente ??= setTimeout(garder, 1200);
+    // Au calme, et pas à chaque réponse : tout réécrire prend du temps à un petit téléphone.
+    attente ??= setTimeout(() => {
+      if ('requestIdleCallback' in window) requestIdleCallback(garder, { timeout: 4000 });
+      else garder();
+    }, 3000);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && attente) garder();

@@ -1,7 +1,9 @@
+import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Chargement from '../../components/Chargement';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chargerTableauDeBord } from '../../lib/dashboard';
+import { requeteSeances } from '../../lib/seances';
 import { ilotsDeLArchipel } from '../../lib/archipel';
 import { Bateau } from '../../components/ile/Dessins';
 import EnTeteEnfant from '../../components/EnTeteEnfant';
@@ -17,6 +19,12 @@ import { ErrorNote } from '../../components/ui';
 export default function EspaceIle() {
   const { childId } = useParams<{ childId: string }>();
   const bord = useQuery({ queryKey: ['tableau', childId], enabled: Boolean(childId), queryFn: () => chargerTableauDeBord(childId!) });
+
+  // L'île se prépare pendant qu'il choisit : elle s'ouvre alors sans attendre.
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (childId) void qc.prefetchQuery(requeteSeances(childId, new Date().toISOString().slice(0, 10)));
+  }, [qc, childId]);
 
   if (bord.isLoading) return <Chargement />;
 

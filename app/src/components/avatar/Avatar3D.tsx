@@ -1092,9 +1092,46 @@ export default function Avatar3D({ equipement, energie, apparence = APPARENCE_DE
     let regardCible = 0;
     let prochainRegard = performance.now() + 2500;
     let prochainHop = performance.now() + 4000;
+    // Hors de l'écran, il ne se dessine plus.
+    let enVue = true;
+    let derniere = 0;
+    let lenteur = 16;
+    let images = 0;
+    let allege = false;
+    const vue = new IntersectionObserver(([e]) => {
+      enVue = e.isIntersecting;
+      derniere = 0;
+      if (enVue && !id) id = requestAnimationFrame(boucle);
+    });
+    vue.observe(conteneur);
     const debut = performance.now();
 
     const boucle = (maintenant: number) => {
+      id = 0;
+      if (!enVue) return;
+      const image = performance.now();
+      // La petite carte se contente de trente images par seconde : la batterie
+      // et le reste de la page en profitent.
+      if (compact && image - derniere < 30) {
+        id = requestAnimationFrame(boucle);
+        return;
+      }
+      // Un téléphone qui peine (moins de vingt-cinq images par seconde) : des
+      // pixels plus gros et pas d'ombres, mais un personnage qui bouge bien.
+      if (!allege && derniere && image - derniere < 400) {
+        lenteur = lenteur * 0.9 + (image - derniere) * 0.1;
+        images += 1;
+        if (images > 30 && lenteur > 42) {
+          allege = true;
+          renderer.setPixelRatio(1);
+          renderer.shadowMap.enabled = false;
+          scene.traverse((o) => {
+            const m = (o as THREE.Mesh).material;
+            for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true;
+          });
+        }
+      }
+      derniere = image;
       const t = (maintenant - debut) / 1000;
       const lent = 0.45 + 0.55 * vif;
 
@@ -1192,6 +1229,8 @@ export default function Avatar3D({ equipement, energie, apparence = APPARENCE_DE
 
     return () => {
       cancelAnimationFrame(id);
+      enVue = false;
+      vue.disconnect();
       observateur.disconnect();
       toile3d.removeEventListener('pointerdown', appui);
       window.removeEventListener('pointermove', deplace);

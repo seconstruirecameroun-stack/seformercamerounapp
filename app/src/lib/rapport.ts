@@ -1,4 +1,5 @@
 import { toutLire } from './toutLire';
+import { journal } from './journal';
 import { supabase } from './supabase';
 import {
   decouperEnSeries,
@@ -526,45 +527,34 @@ export async function chargerRapports(
   if (erreurEnfant) throw erreurEnfant;
   const prenom = (enfant as { first_name: string }).first_name;
 
-  // Toutes les réponses, page après page. Lues d'un coup, elles s'arrêtaient
-  // aux mille plus ANCIENNES : passé ce seuil, le rapport ne voyait plus rien
-  // de la semaine en cours.
-  const essais = await toutLire<Essai>((de, a) =>
-    supabase
-      .from('attempts')
-      .select('item_id, correct, duration_ms, created_at, answer')
-      .eq('child_id', childId)
-      .order('created_at')
-      .order('id')
-      .range(de, a),
-  );
-
-  // Lues en entier, par pages : au-delà de mille manches, Supabase coupait les
-  // plus anciennes sans le dire, et le rapport perdait les premières leçons
-  // validées.
-  const manches = await toutLire<MancheRow>((de, a) =>
-    supabase
-      .from('manches')
-      .select('lesson_id, questions, justes, reussie, notions_ratees, notions, created_at')
-      .eq('child_id', childId)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(de, a),
-  );
+  // Tout le journal, partagé avec l'espace de l'enfant (voir lib/journal.ts).
+  // Lu d'un coup, il s'arrêtait aux mille lignes les plus ANCIENNES : le
+  // rapport ne voyait plus rien de la semaine en cours.
+  const [reponses, manchesAsc] = await Promise.all([
+    journal('attempts', childId),
+    journal('manches', childId),
+  ]);
+  const essais = reponses as Essai[];
+  const manches: MancheRow[] = [...manchesAsc].reverse();
 
   // Les repères des seules questions touchées : inutile de charger le
   // catalogue entier pour raconter ce qu'un enfant a joué.
   const ids = [...new Set(essais.map((e) => e.item_id))];
   const reperes = new Map<string, Repere>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const tranche = ids.slice(i, i + 200);
-    const { data, error } = await supabase
-      .from('items')
-      .select(
-        'id, kind, payload, notion_id, ' +
-          'notions(id, kind, statement, lessons(title, subjects(label)))',
-      )
-      .in('id', tranche);
+  const tranches: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) tranches.push(ids.slice(i, i + 200));
+  const lots = await Promise.all(
+    tranches.map((t) =>
+      supabase
+        .from('items')
+        .select(
+          'id, kind, payload, notion_id, ' +
+            'notions(id, kind, statement, lessons(title, subjects(label)))',
+        )
+        .in('id', t),
+    ),
+  );
+  for (const { data, error } of lots) {
     if (error) throw error;
     for (const brut of (data ?? []) as unknown as Array<{
       id: string;

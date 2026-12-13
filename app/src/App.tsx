@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { SessionProvider, useSession } from './lib/auth';
 import Chargement from './components/Chargement';
+import ReponseEnAttente from './components/ReponseEnAttente';
 import PageManquante from './components/PageManquante';
 import { avancerLecon } from './lib/avance';
 import { avancerLeReste, avancerPage, PAGES } from './lib/pages';
@@ -101,6 +102,7 @@ export default function App() {
   return (
     <SessionProvider>
       <Avance />
+      <ReponseEnAttente />
       <PageManquante>
       <Suspense fallback={<Chargement />}>
       <Routes>

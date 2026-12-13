@@ -1,6 +1,7 @@
 import KPoints from '../../components/jeu/KPoints';
 import Chargement from '../../components/Chargement';
-import { toutLire } from '../../lib/toutLire';
+import { journal } from '../../lib/journal';
+import { confier, direSiRefus, toutEcrire } from '../../lib/ecritures';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,11 +13,13 @@ import {
   POINTS_IMAGE,
   POINTS_NOTION,
   POINTS_PAR_ETAPE,
-  recordAttempt,
+  pointsDeLaReponse,
+  preparerTentative,
 } from '../../lib/progress';
 import {
   avanceLEtape,
   construireSeance,
+  lireNotions,
   estChronometre,
   etapeImage,
   imageGagnee,
@@ -29,7 +32,6 @@ import {
   pointsConsolation,
   pointsManche,
   serieParfaite,
-  type MancheRow,
 } from '../../lib/manche';
 import { rangDeLaClasse } from '../../lib/saisie';
 import CourseJouable from '../../components/jeu/CourseJouable';
@@ -783,6 +785,8 @@ function Etape({
           : null;
     }
     try {
+      // Une réponse d'avant, restée en route, passe d'abord (voir ecritures.ts).
+      await toutEcrire();
       // La notion tombe pour cette étape : c'est ce qui fait avancer la barre.
       // Une question d'appui réussie ne valide pas l'étape : voir avanceLEtape.
       const valide = avanceLEtape(question, reponse.correct) && !validees.has(question.notion.id);
@@ -825,7 +829,7 @@ function Etape({
       // savoir si cette réponse-là fait franchir un rang.
       const etoilesAvant = qc.getQueryData<number>(['points', childId]) ?? 0;
 
-      const bilan = await recordAttempt({
+      const tentative = {
         parentId,
         childId,
         item: question.item,
@@ -833,10 +837,17 @@ function Etape({
         correct: reponse.correct,
         durationMs: Date.now() - apparue.current,
         bonus,
-      });
+      };
+      const points = pointsDeLaReponse(tentative);
+      // La bonne nouvelle n'attend pas la base. Seule la fin d'une manche
+      // attend : « Leçon validée ! » ne se dit qu'une fois écrit.
+      const ecrite = confier(preparerTentative(tentative));
+      if (derniereDeLaManche) await ecrite;
+      else ecrite.catch(direSiRefus(setErreur));
+      qc.setQueryData<number>(['points', childId], (t) => (t === undefined ? t : t + points));
 
       const avant = etatRang(etoilesAvant).rang;
-      const apres = etatRang(etoilesAvant + bilan.points).rang;
+      const apres = etatRang(etoilesAvant + points).rang;
       const rangMonte = apres.nom !== avant.nom ? apres : null;
 
       // Une fenêtre par nouvelle, de la plus ordinaire à la plus rare.
@@ -950,13 +961,12 @@ function Etape({
             humeur: 'encourage',
           });
         }
-        qc.invalidateQueries({ queryKey: ['manches', childId] });
       }
 
       setFile(fenetres);
       setFranchieMaintenant(franchie);
 
-      setGagnes((g) => g + bilan.points);
+      setGagnes((g) => g + points);
       if (acquise) {
         setRevelees((d) => [
           ...d,
@@ -968,10 +978,7 @@ function Etape({
         ]);
       }
       if (reponse.correct) setJustes((j) => j + 1);
-      qc.invalidateQueries({ queryKey: ['points', childId] });
-      qc.invalidateQueries({ queryKey: ['tableau', childId] });
-      qc.invalidateQueries({ queryKey: ['duel'] });
-      qc.invalidateQueries({ queryKey: ['images', childId, lessonId] });
+      // Compteurs, images et tableau se relisent quand la réponse est écrite : voir main.tsx.
     } catch (err) {
       setErreur(err);
       setFile([]);
@@ -1292,28 +1299,8 @@ export default function ChildSpace() {
     queryKey: ['images', childId, lessonId],
     enabled: Boolean(childId && lessonId),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('notions')
-        .select('id, items(id, level, status)')
-        .eq('lesson_id', lessonId!)
-        .eq('status', 'approved');
-      if (error) throw error;
-      const notions = ((data ?? []) as unknown as Array<{
-        id: string;
-        items: Array<{ id: string; level: number; status: string }>;
-      }>).map((n) => ({ id: n.id, items: (n.items ?? []).filter((i) => i.status === 'approved') }));
-
-      const justes = await toutLire<{ item_id: string }>((de, a) =>
-        supabase
-          .from('attempts')
-          .select('item_id')
-          .eq('child_id', childId!)
-          .eq('correct', true)
-          .order('created_at')
-          .order('id')
-          .range(de, a),
-      );
-
+      const [notions, reponses] = await Promise.all([lireNotions(lessonId!), journal('attempts', childId!)]);
+      const justes = reponses.filter((r) => r.correct);
       const reussies = reussitesParNiveau(notions, justes);
       return new Set(notions.filter((n) => imageGagnee(n, reussies)).map((n) => n.id));
     },
@@ -1331,14 +1318,7 @@ export default function ChildSpace() {
     queryKey: ['manches', childId],
     enabled: Boolean(childId),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('manches')
-        .select('lesson_id, questions, justes, reussie, notions_ratees, created_at')
-        .eq('child_id', childId!)
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (error) throw error;
-      return serieParfaite((data ?? []) as MancheRow[]);
+      return serieParfaite((await journal('manches', childId!)).slice(-50).reverse());
     },
   });
 
@@ -1348,15 +1328,7 @@ export default function ChildSpace() {
     queryFn: async () => {
       // Le total est la somme de TOUTES les récompenses : lues d'un coup, elles
       // s'arrêtaient à mille lignes et le compteur d'étoiles plafonnait.
-      const lignes = await toutLire<{ value: number | null }>((de, a) =>
-        supabase
-          .from('rewards')
-          .select('value')
-          .eq('child_id', childId!)
-          .order('created_at')
-          .order('id')
-          .range(de, a),
-      );
+      const lignes = await journal('rewards', childId!);
       return lignes.reduce((somme, r) => somme + (r.value ?? 0), 0);
     },
   });

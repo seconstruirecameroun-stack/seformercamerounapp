@@ -13,6 +13,7 @@
 
 const PAGE = 'klassamy-page';
 const PAQUETS = 'klassamy-paquets';
+const IMAGES = 'klassamy-images';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -44,10 +45,41 @@ async function rafraichir() {
   return neuve;
 }
 
+const estIllustration = (url) =>
+  (url.origin === self.location.origin && url.pathname.startsWith('/illustrations/')) ||
+  url.pathname.startsWith('/storage/v1/object/public/illustrations/');
+
+async function illustration(e, adresse) {
+  // Rien de tout cela ne doit empêcher une image de s'afficher.
+  const c = await caches.open(IMAGES).catch(() => null);
+  const garde = c && (await c.match(adresse).catch(() => null));
+  const chercher = async () => {
+    const r = await fetch(adresse, { mode: 'cors', credentials: 'omit' });
+    if (c && r.ok && /^image\//.test(r.headers.get('content-type') || '')) {
+      await c.put(adresse, r.clone());
+      const cles = await c.keys();
+      for (const k of cles.slice(0, Math.max(0, cles.length - 300))) await c.delete(k);
+    }
+    return r;
+  };
+  if (!garde) return chercher().catch(() => fetch(e.request));
+  // « ?v= » : une image changée change d'adresse, celle-ci est donc définitive.
+  if (!/[?&]v=/.test(adresse)) e.waitUntil(chercher().catch(() => {}));
+  return garde;
+}
+
 self.addEventListener('fetch', (e) => {
   const { request } = e;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (request.method !== 'GET') return;
+
+  // Les images des leçons : montrées aussitôt depuis l'appareil, et relues
+  // derrière au cas où le parent en aurait changé une.
+  if (request.destination === 'image' && estIllustration(url)) {
+    e.respondWith(illustration(e, request.url));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
     if (/\.\w+$/.test(url.pathname)) return;
