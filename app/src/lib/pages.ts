@@ -23,6 +23,7 @@ const CHARGEURS = {
   composition: () => import('../pages/child/Composition'),
   espaceIle: () => import('../pages/child/EspaceIle'),
   ile: () => import('../pages/child/MonIle'),
+  chantiers: () => import('../pages/child/Chantiers'),
   archipel: () => import('../pages/child/Archipel'),
   circuits: () => import('../pages/child/Circuits'),
   aventure: () => import('../pages/child/Aventure'),
@@ -54,6 +55,7 @@ export function pageDe(chemin: string): Page | null {
     composition: 'composition',
     'mon-ile': 'espaceIle',
     ile: 'ile',
+    chantiers: 'chantiers',
     archipel: 'archipel',
     aventure: 'circuits',
     case: 'maCase',
@@ -78,7 +80,7 @@ export function avancerLeReste(connecte: boolean) {
   const reseau = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (reseau?.saveData || /2g/.test(reseau?.effectiveType ?? '')) return;
   const suite: Page[] = connecte
-    ? ['ecole', 'lecon', 'matiere', 'espaceIle', 'compo', 'maCase', 'circuits', 'aventure', 'ile', 'archipel', 'personnage', 'composition', 'parent']
+    ? ['ecole', 'lecon', 'matiere', 'espaceIle', 'compo', 'maCase', 'circuits', 'aventure', 'ile', 'chantiers', 'archipel', 'personnage', 'composition', 'parent']
     : ['login'];
   const auRepos = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 300));
   const une = () => {

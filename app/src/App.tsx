@@ -28,6 +28,7 @@ const {
   personnage: Personnage,
   ile: MonIle,
   archipel: Archipel,
+  chantiers: Chantiers,
   circuits: Circuits,
   aventure: Aventure,
   nouvelleCompo: NouvelleComposition,
@@ -231,6 +232,15 @@ export default function App() {
           element={
             <RequireParent>
               <Archipel />
+            </RequireParent>
+          }
+        />
+        {/* Les Grands Chantiers : on construit le pont du village à plusieurs. */}
+        <Route
+          path="/enfant/:childId/chantiers"
+          element={
+            <RequireParent>
+              <Chantiers />
             </RequireParent>
           }
         />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Chargement from '../../components/Chargement';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,7 +32,8 @@ import {
   type Partie,
 } from '../../lib/aventure';
 import { usePersonnage } from '../../components/avatar/personnage';
-import ItemPlayer, { type Reponse } from '../../components/items/ItemPlayer';
+import PanneauQuestion from '../../components/PanneauQuestion';
+import type { Reponse } from '../../components/items/ItemPlayer';
 import Comprendre from '../../components/aventure/Comprendre';
 import Piste, { Galets, Vignette } from '../../components/aventure/Piste';
 import { nomDeBarriere } from '../../components/aventure/Obstacles';
@@ -112,28 +113,6 @@ function Course({ circuit }: { circuit: Circuit }) {
   /** Les réponses en train de s'enregistrer, à la file. */
   const ecriture = useRef<Promise<void>>(Promise.resolve());
   const finRaison = useRef<'coeurs' | 'sommet' | 'questions' | 'arret'>('arret');
-
-  // La correction s'ouvre en bas : la bonne réponse doit rester sous les yeux.
-  const fiche = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (corrige) fiche.current?.querySelector('.border-leaf')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [corrige]);
-  // Une réponse sous le bord de l'écran, ça se dit : répondre sans l'avoir vue coûterait un cœur.
-  const [cachees, setCachees] = useState(false);
-  useEffect(() => {
-    const el = fiche.current;
-    if (!el) return setCachees(false);
-    const voir = () => setCachees(el.scrollHeight - el.scrollTop - el.clientHeight > 30);
-    voir();
-    const o = new ResizeObserver(voir);
-    o.observe(el);
-    if (el.firstElementChild) o.observe(el.firstElementChild);
-    el.addEventListener('scroll', voir, { passive: true });
-    return () => {
-      o.disconnect();
-      el.removeEventListener('scroll', voir);
-    };
-  }, [phase, qi]);
 
   const rang = rangDeLaClasse(enfant.data?.classes);
 
@@ -428,61 +407,23 @@ function Course({ circuit }: { circuit: Circuit }) {
       </div>
 
       {phase === 'question' && item ? (
-        <section
-          aria-label={`Barrière ${c.porte}`}
-          className="surgit flex min-h-0 flex-1 flex-col bg-white-warm landscape:w-[54%] landscape:max-w-[680px] landscape:flex-none"
-        >
-          <div ref={fiche} key={item.id} className="question-aventure min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-4 sm:px-8 sm:pt-6">
-            <div className="mx-auto max-w-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                <p className="text-kid-sm font-semibold">
-                  Barrière {c.porte} : {nomDeBarriere(c.porte, circuit.cle)}
-                </p>
-                <span className="hidden sm:block">
-                  <Galets circuit={circuit.cle} ouvertes={c.ouvertes} />
-                </span>
-              </div>
-              {/* De quel cours vient la question : la matière, le titre, le jour. */}
-              {coursDe.get(item.id) ? (
-                <p className="mt-1.5 mb-3 rounded-2xl bg-sand px-3 py-1.5 text-kid-xs sm:mb-4 sm:px-4 sm:py-2 leading-snug font-medium">
-                  {coursDe.get(item.id)!.matiere} · <b className="font-semibold">« {coursDe.get(item.id)!.titre} »</b>
-                  {coursDe.get(item.id)!.date ? <span className="text-ink-2"> · cours du {jourDuCours(coursDe.get(item.id)!.date!)}</span> : null}
-                </p>
-              ) : null}
-              <ItemPlayer item={item} rang={rang} verrouille={corrige !== null} onRepondre={repondu} />
-            </div>
-          </div>
-          {cachees && !corrige ? (
-            <button
-              type="button"
-              onClick={() => fiche.current?.scrollBy({ top: 260, behavior: 'smooth' })}
-              className="min-h-14 shrink-0 bg-sand text-kid-sm font-semibold"
-            >
-              Voir la suite ↓
-            </button>
-          ) : null}
-          {/* Le résultat et la suite, toujours au même endroit, sous le pouce. */}
-          {corrige ? (
-            <div
-              role="status"
-              className={'monte shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 ' + (corrige.correct ? 'bg-mint' : 'bg-sand')}
-            >
-              <div className="mx-auto max-w-2xl [@media(max-height:500px)]:flex [@media(max-height:500px)]:items-center [@media(max-height:500px)]:gap-4">
-                <div className="max-h-[22dvh] overflow-y-auto [@media(max-height:500px)]:flex-1">
-                  <p className="text-kid font-bold">{corrige.correct ? 'Bravo, c’est juste !' : 'Pas tout à fait : un cœur de moins.'}</p>
-                  {item.explain ? <p className="mt-0.5 text-kid-sm leading-snug font-medium">{item.explain}</p> : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={suite}
-                  className="mt-3 min-h-[60px] w-full rounded-full bg-clay [@media(max-height:500px)]:mt-0 [@media(max-height:500px)]:flex-1 px-4 text-kid font-bold text-white-warm shadow-[0_4px_0_var(--color-clay-dark)]"
-                >
-                  {corrige.correct ? 'Ouvrir la barrière' : partie.finie ? 'Voir jusqu’où je suis allé' : 'Une autre question'}
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </section>
+        <PanneauQuestion
+          label={`Barrière ${c.porte}`}
+          titre={`Barrière ${c.porte} : ${nomDeBarriere(c.porte, circuit.cle)}`}
+          aCote={
+            <span className="hidden sm:block">
+              <Galets circuit={circuit.cle} ouvertes={c.ouvertes} />
+            </span>
+          }
+          cours={coursDe.get(item.id)}
+          item={item}
+          rang={rang}
+          corrige={corrige}
+          onRepondre={repondu}
+          verdict={corrige?.correct ? 'Bravo, c’est juste !' : 'Pas tout à fait : un cœur de moins.'}
+          suite={corrige?.correct ? 'Ouvrir la barrière' : partie.finie ? 'Voir jusqu’où je suis allé' : 'Une autre question'}
+          onSuite={suite}
+        />
       ) : null}
 
       {erreur ? (
@@ -512,11 +453,4 @@ function Course({ circuit }: { circuit: Circuit }) {
       ) : null}
     </main>
   );
-}
-
-/** « 19 novembre » : le jour du cours, comme le maître l'a donné. */
-function jourDuCours(iso: string): string {
-  const [, m, j] = iso.slice(0, 10).split('-').map(Number);
-  const mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-  return `${j} ${mois[m - 1] ?? ''}`;
 }

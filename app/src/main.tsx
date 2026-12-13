@@ -47,6 +47,7 @@ quandEcrit((childId) => {
       for (const cle of ['tableau', 'points', 'images', 'manches', 'seances-ile'])
         void queryClient.invalidateQueries({ queryKey: [cle, id] });
     void queryClient.invalidateQueries({ queryKey: ['duel'] });
+    void queryClient.invalidateQueries({ queryKey: ['pont'] });
     enfantsARelire.clear();
   }, 400);
 });
