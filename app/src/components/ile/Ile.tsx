@@ -32,6 +32,7 @@ import {
 } from '../../lib/ile';
 import type { Apparence } from '../avatar/apparence';
 import { useTaille } from '../aventure/Decors';
+import { Bulle, VAGUES } from './Bulle';
 import { DialoguePouvoir, ETAPES_DU_GUIDE, FichePersonnage, Fete, Guide } from './DialoguesIle';
 import { Icone } from './Dessins';
 import PersonnageIle, { type Equipement } from './PersonnageIle';
@@ -121,25 +122,37 @@ export type Props = {
   couverte?: boolean;
   /** Ce que les barres du parent couvrent, en pixels. */
   marges?: { haut: number; bas: number; droite: number };
-  /** Le frère ou la sœur en visite : son personnage, et ce qu'il dit. */
   /** La part (en pour cent) des lanternes de novembre allumées : elle ouvre les terres de novembre. */
   lanternes?: number;
   /** La part déjà fêtée : une terre de novembre ouverte depuis se fête au retour. */
   lanternesVues?: number;
   onLanternesVues?: (n: number) => void;
-  visiteur?: {
-    nom: string;
-    apparence: Apparence;
-    equipement: Equipement;
-    energie: number;
-    pos: Position;
-    parole: string;
-    /** Il est sur son île en ce moment : il marche ici comme il marche chez lui. */
-    enDirect?: boolean;
-    marche?: boolean;
-  } | null;
+  /** Le frère, la sœur, les amis : ceux qui marchent aussi sur cette île. */
+  visiteurs?: Visiteur[];
+  /** Je suis chez un ami, dont voici le prénom : je m'y promène, je n'y touche à rien. */
+  chez?: string;
+  /** Où l'on arrive ; la plage de départ, sinon. */
+  depart?: Position;
+  /** Ce que mon personnage vient de dire, au-dessus de sa tête. */
+  bulle?: string | null;
   /** Chaque pas de l'enfant, pour que son frère le voie marcher en direct. */
   onBouge?: (pos: Position, marche: boolean) => void;
+};
+
+export type Visiteur = {
+  cle: string;
+  nom: string;
+  apparence: Apparence;
+  equipement: Equipement;
+  energie: number;
+  pos: Position;
+  /** Ce qu'il répond quand on le touche. */
+  parole: string;
+  /** Il est là en ce moment : il marche ici comme il marche chez lui. */
+  enDirect?: boolean;
+  marche?: boolean;
+  /** La phrase qu'il vient de dire. */
+  bulle?: string | null;
 };
 
 type Dialogue =
@@ -155,9 +168,9 @@ export default function Ile(props: Props) {
     () => ({ ...rangsDe({ batisseur, parole: paroleV, mainVerte, explorateur }), novembre: part }),
     [batisseur, paroleV, mainVerte, explorateur, part],
   );
-  const [pos, setPos] = useState<Position>(DEPART);
+  const [pos, setPos] = useState<Position>(props.depart ?? DEPART);
   const [route, setRoute] = useState<Position[]>([]);
-  const [message, setMessage] = useState<string | null>(() => accueil(rangs));
+  const [message, setMessage] = useState<string | null>(() => (props.chez ? `Bienvenue chez ${props.chez} ! Promène-toi.` : accueil(rangs)));
   const [effet, setEffet] = useState<{ p: Position; n: number } | null>(null);
   const [ensemble, setEnsemble] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
@@ -255,6 +268,12 @@ export default function Ile(props: Props) {
 
   function agir(p: Position) {
     const a = actionSur(cases, rangs, p);
+    if (props.chez) {
+      const curiosite = CURIOSITES[p.x + '-' + p.y]?.message;
+      if (curiosite) setMessage(curiosite);
+      else if (a.type !== 'marcher') setMessage(`C’est à ${props.chez}. Ici, on regarde.`);
+      return;
+    }
     if (a.type === 'marcher') return;
     if (a.type === 'bloque' || a.type === 'rien') return setMessage(CURIOSITES[p.x + '-' + p.y]?.message ?? a.message);
     if (a.type === 'parler') {
@@ -281,6 +300,7 @@ export default function Ile(props: Props) {
       return;
     }
     const manque = pouvoirQuiManque(rangs, p);
+    if (manque && props.chez) return setMessage(`Cette terre dort encore chez ${props.chez}.`);
     if (manque) {
       jouerSon('faux');
       if (etape !== null) return;
@@ -292,13 +312,13 @@ export default function Ile(props: Props) {
     if (!r) {
       // La case est ouverte, mais une zone fermée barre la route : on le dit, et quoi faire.
       const o = obstacle(cases, rangs, pos, p);
-      if (!o) return setMessage('Tu ne peux pas aller là d’ici.');
+      if (!o || props.chez) return setMessage('Tu ne peux pas aller là d’ici.');
       jouerSon('faux');
       if (etape !== null) return;
       if (!o.pouvoir) return setMessage(`${ZONES[o.zone].nom} barre la route. ${ZONES[o.zone].indice}`);
       return setDialogue({ type: 'pouvoir', pouvoir: o.pouvoir, rang: o.rang, ou: ENTREES[o.zone], par: ZONES[o.zone].nom });
     }
-    viseRef.current = a.type === 'marcher' || (enPassant && a.type === 'planter') ? null : p;
+    viseRef.current = a.type === 'marcher' || (props.chez && a.type === 'planter') || (enPassant && a.type === 'planter') ? null : p;
     setRoute(r);
     setRegard(null);
     if (a.type === 'marcher') setMessage(ZONES[zoneDe(p)].nom);
@@ -308,7 +328,7 @@ export default function Ile(props: Props) {
   // Ce que la flèche montre : l'étape du guide, sinon la prochaine chose à faire.
   const cibleGuide = etape === null ? null : ETAPES_DU_GUIDE[etape].cible;
   const fleche: Position | null =
-    dialogue || fiche || !peutJouer
+    dialogue || fiche || !peutJouer || props.chez
       ? null
       : cibleGuide === 'sable'
         ? { x: 3, y: 6 }
@@ -454,12 +474,12 @@ export default function Ile(props: Props) {
   };
 
   const voirPersonnage = () => {
-    if (dialogue || carte) return;
+    if (dialogue || carte || props.chez) return;
     setFiche(true);
     if (etape === ETAPES_DU_GUIDE.length - 1) finirGuide();
   };
 
-  const v = props.visiteur;
+  const visiteurs = props.visiteurs ?? [];
   const sol = { cases, rangs };
   const debout = { cases, rangs, sommeil, poses: props.decorations };
   const marche = route.length > 0;
@@ -473,25 +493,19 @@ export default function Ile(props: Props) {
       onClick: voirPersonnage,
       dessin: <PersonnageIle apparence={apparence} equipement={equipement} energie={energie} course={marche ? 'court' : undefined} dort={!peutJouer} />,
     },
-    ...(v
-      ? [
-          {
-            cle: 'visiteur',
-            pos: v.pos,
-            marche: Boolean(v.enDirect),
-            gauche: false,
-            nom: 'Parler à ' + v.nom,
-            onClick: () => {
-              if (dialogue || fiche || carte) return;
-              setMessage(v.parole);
-              jouerSon('etape');
-            },
-            dessin: (
-              <PersonnageIle apparence={v.apparence} equipement={v.equipement} energie={v.energie} marche={Boolean(v.enDirect && v.marche)} />
-            ),
-          },
-        ]
-      : []),
+    ...visiteurs.map((v) => ({
+      cle: v.cle,
+      pos: v.pos,
+      marche: Boolean(v.enDirect),
+      gauche: false,
+      nom: 'Parler à ' + v.nom,
+      onClick: () => {
+        if (dialogue || fiche || carte) return;
+        setMessage(v.parole);
+        jouerSon('etape');
+      },
+      dessin: <PersonnageIle apparence={v.apparence} equipement={v.equipement} energie={v.energie} marche={Boolean(v.enDirect && v.marche)} />,
+    })),
   ].sort((p, q) => p.pos.x + p.pos.y - q.pos.x - q.pos.y);
   const place = (p: { x: number; y: number }) => `translate3d(${(p.x - MONDE.x) * z}px, ${(p.y - MONDE.y) * z}px, 0)`;
 
@@ -500,7 +514,7 @@ export default function Ile(props: Props) {
       ref={ref}
       tabIndex={0}
       role="application"
-      aria-label="L’île de ton personnage : touche une case pour y marcher"
+      aria-label={props.chez ? `L’île de ${props.chez} : touche une case pour y marcher` : 'L’île de ton personnage : touche une case pour y marcher'}
       className="absolute inset-0 touch-none select-none overflow-hidden bg-[#8fd3ea] outline-none focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-ink"
       onPointerDown={appuyer}
       onPointerMove={glisser}
@@ -558,16 +572,29 @@ export default function Ile(props: Props) {
 
           <Brouillard rangs={rangs} />
 
-          {/* Au-dessus de tout : le nom du frère, la flèche, les étincelles. */}
-          {v && !carte ? (
-            <div className="pointer-events-none absolute left-0 top-0" style={{ transform: place(ecran(v.pos)), transition: v.enDirect ? GLISSE : undefined }}>
-              <p
-                className="absolute flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-white-warm/95 px-3 py-0.5 text-kid-xs font-bold text-ink shadow-[var(--shadow-tile)]"
-                style={{ bottom: 60 * z }}
-              >
-                {v.enDirect ? <span className="size-2.5 rounded-full bg-leaf" /> : null}
-                {v.nom}
-              </p>
+          {/* Au-dessus de tout : les noms, les phrases, la flèche, les étincelles. */}
+          {carte
+            ? null
+            : visiteurs.map((v) => (
+                <div
+                  key={v.cle}
+                  className="pointer-events-none absolute left-0 top-0"
+                  style={{ transform: place(ecran(v.pos)), transition: v.enDirect ? GLISSE : undefined }}
+                >
+                  <div className="absolute grid -translate-x-1/2 justify-items-center gap-1" style={{ bottom: 60 * z }}>
+                    {v.bulle ? <Bulle texte={v.bulle} /> : null}
+                    <p className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white-warm/95 px-3 py-0.5 text-kid-xs font-bold text-ink shadow-[var(--shadow-tile)]">
+                      {v.enDirect ? <span className="size-2.5 rounded-full bg-leaf" /> : null}
+                      {v.nom}
+                    </p>
+                  </div>
+                </div>
+              ))}
+          {props.bulle && !carte ? (
+            <div className="pointer-events-none absolute left-0 top-0" style={{ transform: place(moi), transition: marche ? GLISSE : undefined }}>
+              <div className="absolute -translate-x-1/2" style={{ bottom: 60 * z }}>
+                <Bulle texte={props.bulle} />
+              </div>
             </div>
           ) : null}
           {fleche && !carte ? (
@@ -740,11 +767,6 @@ export default function Ile(props: Props) {
     </div>
   );
 }
-
-/** Des vaguelettes, en motif qui se répète. */
-const VAGUES = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 120"><g fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"><path d="M20 30q7-7 14 0t14 0"/><path d="M118 62q6-6 12 0t12 0"/><path d="M52 98q6-6 12 0"/></g></svg>',
-)}")`;
 
 function BoutonRond({ icone, texte, onClick }: { icone: 'carte' | 'moi'; texte: string; onClick: () => void }) {
   return (

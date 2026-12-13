@@ -95,6 +95,17 @@ Seul l'enfant voit ses fautes. Elles reviennent en questions dans L'Arbre à con
 
 Les deux frères d'abord, puis des amis invités (2 à 4), puis la classe, avec un adulte qui surveille.
 
+### Les visites et le grand village
+
+Codés avant le chat, sans aucun message écrit : les enfants se parlent avec quatre phrases toutes faites (Salut, Viens, Bravo, Merci).
+
+- Fermés au départ. Le parent ouvre, enfant par enfant, et il lui faut un code sur son espace.
+- Un ami s'ajoute avec un code de six caractères. Les deux enfants et les deux parents disent oui. Quatre amis au plus.
+- Au grand village, chacun porte un surnom choisi par l'app. Seuls les frères et les amis se voient par leur prénom.
+- Le parent fixe les heures (7 h à 20 h au départ, à l'heure de Douala).
+- Signaler ferme les deux îles l'une à l'autre. Le parent le lit et peut annuler. Trois familles en un mois : le village se ferme pour l'enfant signalé.
+- Les meilleurs : le podium, l'enfant et ses voisins, jamais la dernière place. On repart à zéro le lundi.
+
 ## Les mots
 
 | On dit | Pour |

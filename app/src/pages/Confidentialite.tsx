@@ -13,7 +13,7 @@ import Logo from '../components/Logo';
  */
 
 const CONTACT = 'seconstruirecameroun@gmail.com';
-const MISE_A_JOUR = '12 décembre 2026';
+const MISE_A_JOUR = '13 décembre 2026';
 
 function Partie({ titre, children }: { titre: string; children: ReactNode }) {
   return (
@@ -108,6 +108,10 @@ export default function Confidentialite() {
               <strong>Ses jeux :</strong> l’état de son île et ses parcours dans l’aventure.
             </li>
             <li>
+              <strong>Ses amis,</strong> si vous les autorisez : la liste de ses amis, son surnom au
+              village, les heures que vous fixez, la date de votre accord et ce qu’il signale.
+            </li>
+            <li>
               <strong>Les rappels du soir,</strong> si vous les activez : l’identifiant que le
               navigateur donne à l’appareil pour recevoir les notifications.
             </li>
@@ -115,6 +119,42 @@ export default function Confidentialite() {
           <p>
             Ces informations servent à faire fonctionner l’application : préparer les leçons,
             adapter les révisions, vous montrer les progrès et envoyer les rappels demandés.
+          </p>
+        </Partie>
+
+        <Partie titre="Les amis et le grand village">
+          <p>
+            Votre enfant peut recevoir des amis sur son île et se promener au grand village, où vont
+            des enfants d’autres familles. <strong>C’est fermé au départ.</strong> Vous seul l’ouvrez,
+            enfant par enfant, depuis votre espace protégé par un code.
+          </p>
+          <Liste>
+            <li>
+              <strong>Ses amis,</strong> quatre au plus, sont acceptés par les deux familles. Quand
+              vous acceptez sa demande, l’autre famille voit son prénom et sa classe. Une fois amis,
+              l’enfant voit aussi son île, son personnage et le nombre de leçons validées.
+            </li>
+            <li>
+              <strong>Au village,</strong> les autres enfants voient un surnom choisi par
+              l’application, sa classe, son personnage et son nombre de bonnes réponses de la semaine.
+              Jamais son prénom, votre nom ou votre adresse.
+            </li>
+            <li>
+              <strong>Personne ne voit</strong> ses notes, ses erreurs, ses cours ni son rapport.
+            </li>
+            <li>
+              <strong>Les enfants ne s’écrivent pas.</strong> Ils choisissent une phrase parmi quatre.
+              Ces phrases et leurs pas ne sont pas enregistrés.
+            </li>
+            <li>
+              <strong>Un enfant peut en signaler un autre.</strong> Leurs îles se ferment aussitôt l’une à
+              l’autre, et vous le lisez dans votre espace.
+              Quand trois familles signalent le même enfant, le village se ferme pour lui.
+            </li>
+          </Liste>
+          <p>
+            Vous pouvez retirer un ami ou tout refermer à tout moment, et c’est immédiat pour toute
+            nouvelle visite.
           </p>
         </Partie>
 
@@ -209,7 +249,7 @@ export default function Confidentialite() {
 
         <Partie titre="Qui peut voir vos données">
           <p>
-            Chaque parent ne voit que sa propre famille. Les photos de cahier sont dans un espace
+            Chaque parent ne voit que sa propre famille, et les amis que vous avez acceptés. Les photos de cahier sont dans un espace
             privé. Les frères et sœurs d’un même compte peuvent voir leurs prénoms, leurs scores et
             leurs îles.
           </p>

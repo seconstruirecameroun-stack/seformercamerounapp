@@ -10,8 +10,11 @@ import { PLANCHES, pontEnCours, texteDuManque } from '../../lib/chantier';
 import { requetePont } from '../../lib/pont';
 import { useChantierEnDirect } from '../../lib/chantierEnDirect';
 import { useSession } from '../../lib/auth';
+import { requeteAmis, requeteFiches } from '../../lib/amis';
 import { useEnfantEtFrere } from '../../components/aventure/donnees';
 import { Bateau, Pont } from '../../components/ile/Dessins';
+import PersonnageIle from '../../components/ile/PersonnageIle';
+import { APPARENCE_DEFAUT } from '../../components/avatar/apparence';
 import EnTeteEnfant from '../../components/EnTeteEnfant';
 import Onglets from '../../components/Onglets';
 import { ErrorNote } from '../../components/ui';
@@ -20,7 +23,7 @@ import { ErrorNote } from '../../components/ui';
  * L'espace Île : d'ici on entre dans son île ou on part pour l'archipel.
  *
  * L'île prend tout l'écran : y tomber en touchant un onglet cacherait les
- * autres espaces. Mes amis viendra s'ajouter ici.
+ * autres espaces.
  */
 export default function EspaceIle() {
   const { childId } = useParams<{ childId: string }>();
@@ -43,6 +46,11 @@ export default function EspaceIle() {
   });
   const auPont = freres.filter((f) => presents.has(f.id)).map((f) => f.first_name);
   const etat = pont.data ? pontEnCours(pont.data) : null;
+
+  // Mes amis : la tuile ne paraît que si la base répond, et dit si l'on frappe à la porte.
+  const fiches = useQuery({ ...requeteFiches(childId ?? ''), enabled: Boolean(childId) });
+  const liens = useQuery({ ...requeteAmis(childId ?? ''), enabled: fiches.isSuccess });
+  const frappent = (liens.data ?? []).filter((l) => l.etat === 'frappe');
 
   if (bord.isLoading) return <Chargement />;
 
@@ -92,6 +100,22 @@ export default function EspaceIle() {
             <span className="block h-full rounded-full bg-leaf" style={{ width: `${((etat?.posees.length ?? 0) / PLANCHES) * 100}%` }} />
           </span>
         </Link>
+
+        {fiches.data ? (
+          <Link to={`/enfant/${childId}/amis`} className="tuile flex min-h-[84px] items-center gap-3 rounded-[var(--radius-card)] bg-lilac px-4 py-3">
+            <svg viewBox="-27 -56 54 62" className="h-16 w-14 shrink-0" aria-hidden="true">
+              <g transform="translate(-10 0)"><PersonnageIle apparence={{ ...APPARENCE_DEFAUT, haut: '#d7443a' }} equipement={{}} energie={100} /></g>
+              <g transform="translate(11 2)"><PersonnageIle apparence={{ ...APPARENCE_DEFAUT, haut: '#2f6db5', peau: '#6b3e1e' }} equipement={{}} energie={100} /></g>
+            </svg>
+            <span className="min-w-0 flex-1">
+              <span className="block text-kid leading-tight font-bold">Mes amis</span>
+              <span className={'block text-kid-sm ' + (frappent.length ? 'font-bold' : 'text-ink-2')}>
+                {frappent.length ? `${frappent[0].prenom} frappe à ta porte !` : 'Leurs îles et le grand village'}
+              </span>
+            </span>
+            <span aria-hidden="true" className="text-kid-lg font-bold">→</span>
+          </Link>
+        ) : null}
 
         <h2 className="mt-1 text-kid-lg font-bold">Encore plus loin</h2>
         <Link to={`/enfant/${childId}/archipel`} className="tuile flex min-h-[84px] items-center gap-3 rounded-[var(--radius-card)] bg-sand px-4 py-3">

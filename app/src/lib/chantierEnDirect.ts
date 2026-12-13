@@ -45,7 +45,7 @@ export function useChantierEnDirect(parentId: string | null, moi: string | null,
   useEffect(() => {
     if (!parentId) return;
     const ch = supabase.channel(`chantier-famille-${parentId}`, {
-      config: { broadcast: { self: false }, presence: { key: moi ?? `regarde-${Math.random()}` } },
+      config: { private: true, broadcast: { self: false }, presence: { key: moi ?? `regarde-${Math.random()}` } },
     });
     ch.on('presence', { event: 'sync' }, () => {
       const etat = ch.presenceState<Present>();
@@ -74,7 +74,7 @@ export function useChantierEnDirect(parentId: string | null, moi: string | null,
   }, [parentId, moi, montrer]);
 
   const envoyer = useCallback((event: string, payload: Record<string, unknown>) => {
-    if (canal.current) void canal.current.send({ type: 'broadcast', event, payload });
+    if (canal.current?.state === 'joined') void canal.current.send({ type: 'broadcast', event, payload });
   }, []);
   const dire = useCallback(
     (cle: CleDeParole) => {

@@ -7,7 +7,12 @@ import { requeteSeances } from '../../lib/seances';
 import { chargerTableauDeBord } from '../../lib/dashboard';
 import { jourUTC, usePersonnage } from '../../components/avatar/personnage';
 import { ErrorNote } from '../../components/ui';
-import Ile from '../../components/ile/Ile';
+import Ile, { type Visiteur } from '../../components/ile/Ile';
+import { BoutonSignaler, Phrases, Signaler } from '../../components/amis/Commandes';
+import { Tete } from '../../components/amis/Portrait';
+import { useEnsemble } from '../../lib/ensemble';
+import { useSalle } from '../../lib/salle';
+import { PHRASES } from '../../lib/village';
 import { useIleEnDirect } from '../../lib/ileEnDirect';
 import { useSession } from '../../lib/auth';
 import { LeconAFinir } from '../../components/ile/DialoguesIle';
@@ -40,6 +45,7 @@ import {
   valideesParPouvoir,
   zoneDe,
   zoneOuverte,
+  TAILLE,
   TERRES_DE_NOVEMBRE,
   type Cases,
   type IleGardee,
@@ -208,6 +214,17 @@ export default function MonIle() {
   const { session } = useSession();
   const { autres, bouger } = useIleEnDirect(session?.user.id ?? null, childId, DEPART_ILE);
   const frereEnDirect = frere ? autres.get(frere.id) : undefined;
+  // Ma porte : ceux que j'ai le droit de recevoir entrent dans la même salle que moi.
+  const montree = useMemo(() => ({ cases: garde.cases, decorations: garde.decorations }), [garde.cases, garde.decorations]);
+  const ens = useEnsemble(childId, baseLue ? montree : undefined);
+  const monHabit = ens.habit;
+  const maFiche = ens.maFiche;
+  const hote = useMemo(() => (maFiche && monHabit ? { fiche: maFiche.fiche, habit: monHabit } : null), [maFiche, monHabit]);
+  const recoit = Boolean(maFiche?.amis) || ens.freres.length > 0;
+  const salle = useSalle(hote && recoit ? 'ile:' + hote.fiche : null, hote, { depart: DEPART_ILE, cote: TAILLE, cachees: ens.cachees });
+  const enVisite = salle.autres.filter((a) => ens.prenoms.has(a.fiche));
+  const [signale, setSignale] = useState(false);
+  const aSignaler = salle.croises.filter((c) => ens.prenoms.has(c.fiche) && !ens.freres.some((f) => f.fiche?.fiche === c.fiche));
   const bordFrere = useQuery({
     queryKey: ['tableau', frere?.id],
     enabled: Boolean(frere),
@@ -255,6 +272,20 @@ export default function MonIle() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoJoue]);
 
+  // Quelqu'un entre : on le dit une fois, sans couper le jeu.
+  const dejaLa = useRef(new Set<string>());
+  const nomsEnVisite = enVisite.map((a) => a.fiche).join(' ');
+  useEffect(() => {
+    const la = nomsEnVisite ? nomsEnVisite.split(' ') : [];
+    const neuf = la.find((f) => !dejaLa.current.has(f));
+    dejaLa.current = new Set(la);
+    if (!neuf) return;
+    setAnnonce(`${ens.prenoms.get(neuf)} est en visite sur ton île !`);
+    const t = window.setTimeout(() => setAnnonce(null), 3500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nomsEnVisite]);
+
   if (erreur || bord.error || travail.error) return <main className="mx-auto max-w-md p-4"><ErrorNote error={erreur ?? bord.error ?? travail.error} /></main>;
   if (!calcul || !bord.data || travail.isLoading) return <Chargement label="On prépare ton île…" />;
 
@@ -290,7 +321,46 @@ export default function MonIle() {
   const sec = String(restantes % 60).padStart(2, '0');
 
   // Ce que les barres couvrent : le personnage reste au milieu de ce qui se voit.
-  const marges = paysage ? { haut: 80, bas: 4, droite: 104 } : { haut: 80, bas: 100, droite: 0 };
+  const parle = enVisite.length > 0 && peutJouer && garde.guideVu;
+  const marges = paysage ? { haut: 80, bas: parle ? 72 : 4, droite: 104 } : { haut: 80, bas: parle ? 166 : 100, droite: 0 };
+  // Le frère marche ici comme chez lui ; s'il est vraiment venu en visite, on montre celui-là.
+  const lanternesDuFrere = ilotsFrere.reduce((t, i) => t + i.lecons.length, 0);
+  const motDuFrere = frere ? paroleDuFrere(frere.first_name, lanternesFrere, lanternesDuFrere, defi) : '';
+  const frereVenu = frere ? enVisite.some((a) => ens.freres.some((f) => f.id === frere.id && f.fiche?.fiche === a.fiche)) : false;
+  // Les deux arrivent à la même case : on le montre à côté, sinon l'un cache l'autre.
+  const enDirectLa = frereEnDirect?.pos;
+  const placeDuFrere = !enDirectLa
+    ? zoneOuverte('port', rangs) ? { x: 3, y: 10 } : { x: 1, y: 8 }
+    : enDirectLa.x === DEPART_ILE.x && enDirectLa.y === DEPART_ILE.y ? { x: DEPART_ILE.x + 1, y: DEPART_ILE.y } : enDirectLa;
+  const visiteurs: Visiteur[] = [
+    ...(frere && persoFrere.calcul && !frereVenu
+      ? [
+          {
+            cle: frere.id,
+            nom: frere.first_name,
+            apparence: persoFrere.reglages.apparence,
+            equipement: persoFrere.calcul.porte,
+            energie: persoFrere.calcul.energie,
+            pos: placeDuFrere,
+            enDirect: Boolean(frereEnDirect),
+            marche: frereEnDirect?.marche ?? false,
+            parole: frereEnDirect ? `${frere.first_name} est sur son île en ce moment ! Il marche ici comme chez lui. ${motDuFrere}` : motDuFrere,
+          },
+        ]
+      : []),
+    ...enVisite.map((a) => ({
+      cle: a.fiche,
+      nom: ens.prenoms.get(a.fiche)!,
+      apparence: a.habit.apparence,
+      equipement: a.habit.equipement,
+      energie: 100,
+      pos: a.ici?.pos ?? DEPART_ILE,
+      marche: a.ici?.marche ?? false,
+      enDirect: true,
+      bulle: a.phrase ? PHRASES[a.phrase] : null,
+      parole: `${ens.prenoms.get(a.fiche)} visite ton île. Dis-lui quelque chose !`,
+    })),
+  ];
   const recolteFaite = garde.recolteLe === jour;
   const aRecolter = peutJouer && champs > 0 && !recolteFaite;
   const poses = new Set((garde.decorations ?? []).map((d) => d.cle));
@@ -345,26 +415,14 @@ export default function MonIle() {
           dire(`C’est posé : ${aPoser.nom} !`);
           setAPoser(null);
         }}
-        visiteur={
-          frere && persoFrere.calcul
-            ? {
-                nom: frere.first_name,
-                apparence: persoFrere.reglages.apparence,
-                equipement: persoFrere.calcul.porte,
-                energie: persoFrere.calcul.energie,
-                pos: frereEnDirect?.pos ?? (zoneOuverte('port', rangs) ? { x: 3, y: 10 } : { x: 1, y: 8 }),
-                enDirect: Boolean(frereEnDirect),
-                marche: frereEnDirect?.marche ?? false,
-                parole: frereEnDirect
-                  ? `${frere.first_name} est sur son île en ce moment ! Il marche ici comme chez lui. ` +
-                    paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi)
-                  : paroleDuFrere(frere.first_name, lanternesFrere, ilotsFrere.reduce((t, i) => t + i.lecons.length, 0), defi),
-              }
-            : null
-        }
+        visiteurs={visiteurs}
+        bulle={salle.maPhrase ? PHRASES[salle.maPhrase] : null}
         onAnnulerPlacement={() => setAPoser(null)}
         marges={marges}
-        onBouge={bouger}
+        onBouge={(p, marche) => {
+          bouger(p, marche);
+          salle.bouger(p, p, marche);
+        }}
       />
 
       {/* En haut : sortir, et ce qu'il possède. */}
@@ -424,6 +482,26 @@ export default function MonIle() {
           </button>
         ))}
       </nav>
+
+      {/* Quelqu'un est là : on peut lui parler, et le signaler. */}
+      {parle && !aPoser ? (
+        <div className={'absolute z-20 mx-auto max-w-lg ' + (paysage ? 'bottom-3 left-3 right-[116px]' : 'inset-x-2 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+96px)]')}>
+          <Phrases onDire={salle.parler} className="grid-cols-4" />
+        </div>
+      ) : null}
+      {aSignaler.length > 0 && peutJouer && garde.guideVu ? (
+        <div className="absolute left-3 z-20" style={{ top: marges.haut }}>
+          <BoutonSignaler onClick={() => setSignale(true)} />
+        </div>
+      ) : null}
+      {signale ? (
+        <Signaler
+          childId={childId!}
+          lieu="ile"
+          gens={aSignaler.map((a) => ({ fiche: a.fiche, nom: ens.prenoms.get(a.fiche)!, portrait: <Tete apparence={a.habit.apparence} equipement={a.habit.equipement} fond="bg-white-warm" /> }))}
+          onFermer={() => setSignale(false)}
+        />
+      ) : null}
 
       {!peutJouer ? (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center overflow-y-auto p-4" style={{ paddingTop: marges.haut, paddingBottom: marges.bas + 8, paddingRight: marges.droite + 16 }}>

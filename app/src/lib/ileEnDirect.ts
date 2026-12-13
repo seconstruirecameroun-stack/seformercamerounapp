@@ -11,7 +11,8 @@ import type { Position } from './ile';
  *
  * Rien ne s'écrit en base. Un canal Supabase Realtime par famille (le compte
  * du parent) : la présence dit qui est sur son île, et chaque pas part en
- * message. Celui qui arrive reçoit tout de suite la position des autres.
+ * message. Celui qui arrive reçoit tout de suite la position des autres. Le
+ * canal est privé : la base n'y laisse entrer que le compte de la famille.
  */
 
 export type EnDirect = { pos: Position; marche: boolean };
@@ -27,7 +28,7 @@ export function useIleEnDirect(parentId: string | null, childId: string | undefi
   useEffect(() => {
     if (!parentId || !childId) return;
     const ch = supabase.channel(`ile-famille-${parentId}`, {
-      config: { broadcast: { self: false }, presence: { key: childId } },
+      config: { private: true, broadcast: { self: false }, presence: { key: childId } },
     });
     const envoyer = () => {
       if (moi.current) void ch.send({ type: 'broadcast', event: 'pas', payload: moi.current });
@@ -68,7 +69,7 @@ export function useIleEnDirect(parentId: string | null, childId: string | undefi
     (pos: Position, marche: boolean) => {
       if (!childId) return;
       moi.current = { childId, pos, marche };
-      if (canal.current) void canal.current.send({ type: 'broadcast', event: 'pas', payload: moi.current });
+      if (canal.current?.state === 'joined') void canal.current.send({ type: 'broadcast', event: 'pas', payload: moi.current });
     },
     [childId],
   );

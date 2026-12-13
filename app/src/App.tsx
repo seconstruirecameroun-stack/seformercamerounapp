@@ -29,6 +29,10 @@ const {
   ile: MonIle,
   archipel: Archipel,
   chantiers: Chantiers,
+  mesAmis: MesAmis,
+  visite: Visite,
+  village: Village,
+  meilleurs: Meilleurs,
   circuits: Circuits,
   aventure: Aventure,
   nouvelleCompo: NouvelleComposition,
@@ -244,6 +248,23 @@ export default function App() {
             </RequireParent>
           }
         />
+        {/* Mes amis : les îles ouvertes, la visite, le grand village et son classement. */}
+        {[
+          { chemin: 'amis', Page: MesAmis },
+          { chemin: 'amis/:fiche', Page: Visite },
+          { chemin: 'village', Page: Village },
+          { chemin: 'village/meilleurs', Page: Meilleurs },
+        ].map(({ chemin, Page }) => (
+          <Route
+            key={chemin}
+            path={`/enfant/:childId/${chemin}`}
+            element={
+              <RequireParent>
+                <Page />
+              </RequireParent>
+            }
+          />
+        ))}
         {/* La salle de composition est du côté de l'enfant : il y entre seul,
             sans code, comme dans une leçon. */}
         <Route

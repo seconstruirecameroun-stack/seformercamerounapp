@@ -24,6 +24,10 @@ const CHARGEURS = {
   espaceIle: () => import('../pages/child/EspaceIle'),
   ile: () => import('../pages/child/MonIle'),
   chantiers: () => import('../pages/child/Chantiers'),
+  mesAmis: () => import('../pages/child/MesAmis'),
+  visite: () => import('../pages/child/Visite'),
+  village: () => import('../pages/child/Village'),
+  meilleurs: () => import('../pages/child/Meilleurs'),
   archipel: () => import('../pages/child/Archipel'),
   circuits: () => import('../pages/child/Circuits'),
   aventure: () => import('../pages/child/Aventure'),
@@ -48,6 +52,8 @@ export function pageDe(chemin: string): Page | null {
   if (!m) return null;
   // /aventure choisit le circuit, /aventure/:circuit y court.
   if (/\/aventure\/[^/]+/.test(chemin)) return 'aventure';
+  if (/\/amis\/[^/]+/.test(chemin)) return 'visite';
+  if (/\/village\/meilleurs/.test(chemin)) return 'meilleurs';
   const suites: Record<string, Page> = {
     lecon: 'lecon',
     matiere: 'matiere',
@@ -56,6 +62,8 @@ export function pageDe(chemin: string): Page | null {
     'mon-ile': 'espaceIle',
     ile: 'ile',
     chantiers: 'chantiers',
+    amis: 'mesAmis',
+    village: 'village',
     archipel: 'archipel',
     aventure: 'circuits',
     case: 'maCase',
@@ -80,7 +88,7 @@ export function avancerLeReste(connecte: boolean) {
   const reseau = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (reseau?.saveData || /2g/.test(reseau?.effectiveType ?? '')) return;
   const suite: Page[] = connecte
-    ? ['ecole', 'lecon', 'matiere', 'espaceIle', 'compo', 'maCase', 'circuits', 'aventure', 'ile', 'chantiers', 'archipel', 'personnage', 'composition', 'parent']
+    ? ['ecole', 'lecon', 'matiere', 'espaceIle', 'compo', 'maCase', 'circuits', 'aventure', 'ile', 'chantiers', 'mesAmis', 'archipel', 'personnage', 'composition', 'visite', 'village', 'meilleurs', 'parent']
     : ['login'];
   const auRepos = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 300));
   const une = () => {

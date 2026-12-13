@@ -12,6 +12,7 @@ import Guide, { LECONS, LeconDuGuide } from './Guide';
 import Cours from './Cours';
 import ParcoursCours, { ECRANS_DE_COURS } from './ParcoursCours';
 import Suivi from './Suivi';
+import Amis from './Amis';
 import Compte from './Compte';
 import Prolonger from './Prolonger';
 
@@ -105,12 +106,16 @@ export default function ParentSpace() {
   const parcours =
     onglet === 'cours' && liste.length > 0 ? ECRANS_DE_COURS.find((e) => e === params.get('ecran')) : undefined;
 
+  const desAmis = onglet === 'enfants' && params.get('ecran') === 'amis' ? (liste.find((e) => e.id === params.get('enfant')) ?? liste[0]) : undefined;
+
   const prochaine = faites.indexOf(false);
   const retour = lecon
     ? { vers: '/parent?onglet=guide', titre: `Leçon ${lecon} · ${LECONS[lecon - 1].titre}` }
     : payer
       ? { vers: '/parent?onglet=compte', titre: 'Votre compte' }
-      : undefined;
+      : desAmis
+        ? { vers: '/parent?onglet=enfants', titre: 'Vos enfants' }
+        : undefined;
 
   return (
     <Cadre
@@ -122,7 +127,7 @@ export default function ParentSpace() {
           : null
       }
       retour={retour}
-      ecran={[onglet, lecon, payer, parcours, params.get('lecon'), params.get('envoi')].join('-')}
+      ecran={[onglet, lecon, payer, parcours, desAmis?.id, params.get('lecon'), params.get('envoi')].join('-')}
       nu={Boolean(parcours)}
     >
       {lecon ? (
@@ -133,6 +138,8 @@ export default function ParentSpace() {
         <ParcoursCours ecran={parcours} enfants={liste} compte={compte.data} />
       ) : onglet === 'cours' ? (
         <Cours enfants={liste} compte={compte.data} />
+      ) : desAmis ? (
+        <Amis key={desAmis.id} enfant={desAmis} />
       ) : onglet === 'enfants' ? (
         <Suivi
           key={params.get('ajouter')}

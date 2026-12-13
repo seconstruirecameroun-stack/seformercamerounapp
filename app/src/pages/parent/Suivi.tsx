@@ -4,10 +4,12 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { chargerRapports, type JourDeTravail, type Priorite } from '../../lib/rapport';
 import { chargerTableauDeBord } from '../../lib/dashboard';
+import { requeteAmis, requeteFiches } from '../../lib/amis';
 import type { ClassRow } from '../../types/db';
 import { ErrorNote, Vide } from '../../components/ui';
 import NouvelEnfant from '../../components/parent/NouvelEnfant';
 import ModifierProfil from '../../components/parent/ModifierProfil';
+import Icone from '../../components/parent/Icone';
 import { LIEN_PRINCIPAL, LIEN_SECOND, SousTitre, Titre } from '../../components/parent/Cadre';
 import type { EnfantDuParent } from './ParentSpace';
 
@@ -161,7 +163,33 @@ function Suite({ enfant }: { enfant: EnfantDuParent }) {
           Ouvrir son espace
         </Link>
       </div>
+      <SesAmis enfant={enfant} />
     </>
+  );
+}
+
+/** La porte vers ses amis. Elle passe en couleur quand une demande attend l'accord du parent. */
+function SesAmis({ enfant }: { enfant: EnfantDuParent }) {
+  const fiches = useQuery(requeteFiches(enfant.id));
+  const fiche = fiches.data?.find((f) => f.child_id === enfant.id);
+  const liens = useQuery({ ...requeteAmis(enfant.id), enabled: Boolean(fiche) });
+  if (!fiche) return null;
+  const demandes = (liens.data ?? []).filter((l) => l.etat === 'mon_parent').length;
+  const ouvert = [fiche.amis ? 'son île' : '', fiche.village ? 'le grand village' : ''].filter(Boolean).join(' et ');
+  return (
+    <Link
+      to={`/parent?onglet=enfants&ecran=amis&enfant=${enfant.id}`}
+      className={'tuile flex min-h-[72px] items-center gap-4 rounded-[var(--radius-card)] px-5 py-3 ' + (demandes ? 'bg-sand' : 'border border-line bg-white-warm')}
+    >
+      <span className="min-w-0 flex-1">
+        <strong className="block font-kid text-[19px] leading-snug font-semibold">Ses amis et le village</strong>
+        <span className="block text-base leading-snug text-ink-2">
+          {demandes ? `${demandes} demande${s(demandes)} attend${demandes > 1 ? 'ent' : ''} votre accord` : ouvert ? `Ouvert : ${ouvert}` : 'Fermé. Vous décidez de l’ouvrir.'}
+        </span>
+      </span>
+      {demandes ? <span className="grid h-7 min-w-7 place-items-center rounded-full bg-gold px-2 text-base font-bold" aria-hidden="true">{demandes}</span> : null}
+      <Icone nom="droite" taille={20} />
+    </Link>
   );
 }
 

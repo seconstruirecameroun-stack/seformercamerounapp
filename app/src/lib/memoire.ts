@@ -37,6 +37,8 @@ const GARDEES = new Set([
   'aventure-enfant',
   'aventure-lecons',
   'pont',
+  'fiches',
+  'amis',
   'classes',
 ]);
 const SEPT_JOURS = 7 * 24 * 3600 * 1000;
